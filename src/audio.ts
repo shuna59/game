@@ -27,6 +27,19 @@ export const SFX = (() => {
     let noiseBuffer: AudioBuffer | null = null;
     let enabled = true;
     let volume = 0.75;
+    let musicGain: GainNode | null = null;
+    let musicVolume = 0.4;
+    let musicPlaying = false;
+    let musicStep = 0;
+    let nextMusicNote = 0;
+
+    const melody = [
+        76, 0, 79, 81, 79, 76, 74, 0,
+        72, 76, 81, 0, 84, 81, 76, 0,
+        74, 77, 81, 0, 77, 74, 72, 0,
+        71, 74, 79, 77, 74, 71, 74, 0,
+    ];
+    const bass = [48, 45, 50, 43];
 
     function init() {
         if (!ctx) {
@@ -47,6 +60,10 @@ export const SFX = (() => {
             compressor.connect(masterGain);
             masterGain.connect(ctx.destination);
 
+            musicGain = ctx.createGain();
+            musicGain.gain.value = 0;
+            musicGain.connect(ctx.destination);
+
             const bufferSize = ctx.sampleRate * 0.5;
             noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
             const data = noiseBuffer.getChannelData(0);
@@ -55,8 +72,28 @@ export const SFX = (() => {
             }
         }
         if (ctx.state === 'suspended') {
-            ctx.resume();
+            void ctx.resume().catch(() => {});
         }
+    }
+
+    function setMusicGain() {
+        if (ctx && musicGain) {
+            musicGain.gain.setTargetAtTime(musicPlaying ? musicVolume : 0, ctx.currentTime, 0.012);
+        }
+    }
+
+    function playMusicNote(context: AudioContext, output: GainNode, note: number, time: number,
+        duration: number, type: OscillatorType, volume: number) {
+        const oscillator = context.createOscillator();
+        const envelope = context.createGain();
+        oscillator.type = type;
+        oscillator.frequency.value = 440 * 2 ** ((note - 69) / 12);
+        envelope.gain.setValueAtTime(0.0001, time);
+        envelope.gain.linearRampToValueAtTime(volume, time + 0.006);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+        oscillator.connect(envelope).connect(output);
+        oscillator.start(time);
+        oscillator.stop(time + duration);
     }
 
     function playTone({ freq, endFreq = null, type = 'triangle', duration = 0.1, delay = 0, vol = 0.25, attack = 0.005 }: ToneOptions) {
@@ -110,14 +147,50 @@ export const SFX = (() => {
 
     return {
         unlock: init,
+        music: {
+            setVolume(value: number) {
+                musicVolume = value;
+                setMusicGain();
+            },
+            start() {
+                init();
+                musicStep = 0;
+                musicPlaying = true;
+                setMusicGain();
+            },
+            pause() {
+                musicPlaying = false;
+                setMusicGain();
+            },
+            resume() {
+                musicPlaying = true;
+                setMusicGain();
+            },
+            update(inPinch: boolean) {
+                if (!ctx || !musicGain || !musicPlaying || musicVolume === 0 || ctx.state !== 'running') return;
+                const now = ctx.currentTime;
+                const stepLength = 60 / (128 * (inPinch ? 1.25 : 1) * 2);
+                if (nextMusicNote < now) nextMusicNote = now + 0.01;
+                while (nextMusicNote < now + 0.12) {
+                    const note = melody[musicStep];
+                    if (note > 0) {
+                        playMusicNote(ctx, musicGain, note, nextMusicNote, stepLength * 0.82, 'square', 0.055);
+                    }
+                    if (musicStep % 2 === 0) {
+                        const root = bass[Math.floor(musicStep / 8)];
+                        playMusicNote(ctx, musicGain, root + (musicStep % 4 === 2 ? 12 : 0),
+                            nextMusicNote, stepLength * 1.35, 'triangle', 0.12);
+                    }
+                    musicStep = (musicStep + 1) % melody.length;
+                    nextMusicNote += stepLength;
+                }
+            },
+        },
         setEnabled(val: boolean) {
             enabled = val;
             if (masterGain && ctx) {
                 masterGain.gain.setValueAtTime(enabled ? volume : 0, ctx.currentTime);
             }
-        },
-        isEnabled() {
-            return enabled;
         },
         setVolume(val: number) {
             volume = Math.max(0, Math.min(1, val));
@@ -188,6 +261,11 @@ export const SFX = (() => {
             });
             playTone({ freq: 160, endFreq: 55, type: 'sawtooth', duration: 0.25, vol: 0.24 });
             playNoise({ duration: 0.22, vol: 0.22, filterFreq: 2800, filterType: 'highpass' });
+        },
+        perfectClear() {
+            [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((freq, index) => {
+                playTone({ freq, type: 'triangle', duration: 0.38, delay: index * 0.075, vol: 0.26 });
+            });
         },
         levelUp() {
             const melody = [

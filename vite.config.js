@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env;
 
@@ -11,6 +12,15 @@ function portOptions(port) {
 }
 
 export default defineConfig({
+    plugins: [
+        viteSingleFile({ useRecommendedBuildConfig: false }),
+    ],
+    build: {
+        modulePreload: false,
+        rolldownOptions: {
+            output: { codeSplitting: false },
+        },
+    },
     server: portOptions(5173),
     preview: portOptions(4173),
 });

@@ -1,4 +1,5 @@
-import { SFX } from "./audio";
+import { SFX } from './audio';
+import { BoardEffects } from './board-effects';
 
 type Matrix = number[][];
 type Position = { x: number; y: number };
@@ -8,6 +9,7 @@ type Placement = { matrix: Matrix; pos: Position };
 type Player = Placement & PieceData & { lastActionWasRotate: boolean };
 type Mode = typeof ALL_MODES[number];
 type DifficultyTag = 'easy_normal' | 'easy_pinch' | 'very_easy_normal' | 'very_easy_pinch' | 'slightly_hard' | 'hard';
+type RepeatControl = 'ArrowLeft' | 'ArrowRight' | 'ArrowDown';
 
 interface ClearFlashEffect {
     rows: number[];
@@ -42,6 +44,7 @@ const COLS = 12;
 const ROWS = 20;
 
 const context = getCanvasContext('tetris', BLOCK_SIZE);
+const boardEffects = new BoardEffects(context);
 const holdContext = getCanvasContext('hold-canvas', 40);
 const nextContext = getCanvasContext('next-canvas', 36);
 
@@ -65,6 +68,32 @@ let dropInterval = 1050;
 let isGameOver = false;
 let isPaused = false;
 let isStarted = false;
+let bestAtStart = 0;
+let maxCombo = 0;
+let tSpins = 0;
+let gemsCleared = 0;
+
+const LOCK_DELAY = 500;
+const MAX_LOCK_RESETS = 15;
+const SOFT_DROP_INTERVAL = 40;
+const MOVE_TIMINGS = {
+    slow: { das: 210, arr: 75 },
+    normal: { das: 150, arr: 42 },
+    fast: { das: 100, arr: 25 },
+};
+const GHOST_OPACITY = { normal: 1, faint: 0.36, off: 0 };
+
+let lockElapsed = 0;
+let lockResets = 0;
+let heldDirection = 0;
+let horizontalWait = 0;
+let softDropWait = 0;
+const heldControls = new Map<string, RepeatControl>();
+const activePointers = new Map<number, HTMLButtonElement>();
+const virtualPad = getElement('virtual-pad');
+const padButtons = Array.from(virtualPad.querySelectorAll<HTMLButtonElement>('button[data-control]'));
+const padPause = getElement('pad-pause') as HTMLButtonElement;
+const coarsePointer = matchMedia('(pointer: coarse)');
 
 // コンボ状態管理（ブロックブラスト式：3手以内ならコンボ継続）
 const COMBO_GRACE_TURNS = 3;
@@ -73,7 +102,8 @@ let comboGraceLeft = 0;
 
 // 説明モーダル状態管理
 let isHelpOpen = true;
-let wasPausedBeforeHelp = false;
+const settingsModal = getElement('settings-modal') as HTMLDialogElement;
+if (!(settingsModal instanceof HTMLDialogElement)) throw new Error('Expected settings dialog');
 
 // モード設定: 'very_easy' | 'easy' | 'normal' | 'slightly_hard' | 'hard'
 let assistMode: Mode = 'normal';
@@ -122,6 +152,7 @@ const GARBAGE_CONFIG = {
 };
 
 let piecesPlacedCount = 0;
+let nextGarbageLines = 1;
 let currentGarbageHoleX = 0;
 let sameGarbageHoleCount = 0;
 
@@ -143,16 +174,10 @@ let floatingTexts: FloatingText[] = [];
 // 説明モーダルの開閉制御（初回表示＋Hキー／ボタン）
 // ==========================================================
 function openHelpModal() {
-    if (isHelpOpen) return;
+    if (isHelpOpen || settingsModal.open) return;
     isHelpOpen = true;
     SFX.pause(true);
-
-    if (isStarted && !isGameOver) {
-        wasPausedBeforeHelp = isPaused;
-        if (!isPaused) {
-            isPaused = true;
-        }
-    }
+    syncGameLoop();
     getElement('help-modal').style.display = 'flex';
 }
 
@@ -162,12 +187,7 @@ function closeHelpModal() {
     SFX.pause(false);
     getElement('help-modal').style.display = 'none';
 
-    if (isStarted && !isGameOver && !wasPausedBeforeHelp) {
-        isPaused = false;
-        getElement('pause-screen').style.display = 'none';
-        lastTime = performance.now();
-        update();
-    }
+    syncGameLoop();
 }
 
 const openHelpButton = getElement('open-help-btn');
@@ -189,20 +209,93 @@ getElement('help-modal').addEventListener('click', (e) => {
 });
 
 const soundToggle = getElement('sound-toggle');
-soundToggle.addEventListener('click', () => {
-    const nextState = !SFX.isEnabled();
-    SFX.setEnabled(nextState);
-    soundToggle.innerText = nextState ? '🔊 効果音: ON' : '🔇 効果音: OFF';
-    if (nextState) SFX.rotate();
-    soundToggle.blur();
-});
-
 const volumeSlider = getElement('volume-slider');
-if (!(volumeSlider instanceof HTMLInputElement)) throw new Error('Expected volume slider');
-volumeSlider.addEventListener('input', () => SFX.setVolume(volumeSlider.valueAsNumber / 100));
-volumeSlider.addEventListener('change', () => {
-    SFX.move();
-    volumeSlider.blur();
+const settingsSfxVolume = getElement('settings-sfx-volume');
+const musicVolume = getElement('music-volume');
+const moveSpeed = getElement('move-speed');
+const ghostOpacity = getElement('ghost-opacity');
+if (!(volumeSlider instanceof HTMLInputElement) || !(settingsSfxVolume instanceof HTMLInputElement) ||
+    !(musicVolume instanceof HTMLInputElement) || !(moveSpeed instanceof HTMLSelectElement) ||
+    !(ghostOpacity instanceof HTMLSelectElement)) throw new Error('Expected settings controls');
+
+const settingsKey = 'block_puzzle_settings';
+const settings = {
+    speed: 'normal' as keyof typeof MOVE_TIMINGS,
+    ghost: 'normal' as keyof typeof GHOST_OPACITY,
+    musicVolume: 40,
+    sfxVolume: 75,
+    sfxEnabled: true,
+};
+try {
+    const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<typeof settings> | null;
+    if (saved?.speed && Object.hasOwn(MOVE_TIMINGS, saved.speed)) settings.speed = saved.speed;
+    if (saved?.ghost && Object.hasOwn(GHOST_OPACITY, saved.ghost)) settings.ghost = saved.ghost;
+    if (typeof saved?.musicVolume === 'number' && Number.isFinite(saved.musicVolume)) {
+        settings.musicVolume = Math.max(0, Math.min(100, saved.musicVolume));
+    }
+    if (typeof saved?.sfxVolume === 'number' && Number.isFinite(saved.sfxVolume)) {
+        settings.sfxVolume = Math.max(0, Math.min(100, saved.sfxVolume));
+    }
+    if (typeof saved?.sfxEnabled === 'boolean') settings.sfxEnabled = saved.sfxEnabled;
+} catch {
+    // Keep defaults if saved settings are invalid.
+}
+
+function applyAudioSettings() {
+    SFX.setEnabled(settings.sfxEnabled);
+    SFX.setVolume(settings.sfxVolume / 100);
+    SFX.music.setVolume(settings.musicVolume / 100);
+    soundToggle.innerText = settings.sfxEnabled ? '🔊 効果音: ON' : '🔇 効果音: OFF';
+    soundToggle.setAttribute('aria-pressed', String(settings.sfxEnabled));
+}
+
+function saveSettings() {
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+}
+
+moveSpeed.value = settings.speed;
+ghostOpacity.value = settings.ghost;
+musicVolume.valueAsNumber = settings.musicVolume;
+volumeSlider.valueAsNumber = settingsSfxVolume.valueAsNumber = settings.sfxVolume;
+applyAudioSettings();
+
+getElement('open-settings-btn').addEventListener('click', () => {
+    settingsModal.showModal();
+    syncGameLoop();
+});
+settingsModal.addEventListener('close', syncGameLoop);
+function bindSelect<T extends string>(input: HTMLSelectElement, options: Record<T, unknown>, onChange: (value: T) => void) {
+    input.addEventListener('change', () => {
+        if (!Object.hasOwn(options, input.value)) return;
+        onChange(input.value as T);
+        saveSettings();
+    });
+}
+bindSelect(moveSpeed, MOVE_TIMINGS, value => { settings.speed = value; });
+bindSelect(ghostOpacity, GHOST_OPACITY, value => { settings.ghost = value; });
+musicVolume.addEventListener('input', () => {
+    settings.musicVolume = musicVolume.valueAsNumber;
+    applyAudioSettings();
+    saveSettings();
+});
+for (const slider of [volumeSlider, settingsSfxVolume]) {
+    slider.addEventListener('input', () => {
+        settings.sfxVolume = slider.valueAsNumber;
+        volumeSlider.valueAsNumber = settingsSfxVolume.valueAsNumber = settings.sfxVolume;
+        applyAudioSettings();
+        saveSettings();
+    });
+    slider.addEventListener('change', () => {
+        SFX.move();
+        if (slider === volumeSlider) slider.blur();
+    });
+}
+soundToggle.addEventListener('click', () => {
+    settings.sfxEnabled = !settings.sfxEnabled;
+    applyAudioSettings();
+    saveSettings();
+    if (settings.sfxEnabled) SFX.rotate();
+    soundToggle.blur();
 });
 
 const backToTitleButton = getElement('back-to-title-btn');
@@ -219,23 +312,21 @@ function getComboMultiplier() {
 
 function updateComboUI() {
     const badge = getElement('combo-badge');
-    if (!isStarted || comboCount <= 0 || comboGraceLeft <= 0) {
-        badge.style.display = 'none';
-        return;
-    }
+    const active = isStarted && comboCount > 0 && comboGraceLeft > 0;
+    badge.classList.toggle('is-active', active);
+    if (!active) return;
     const mult = getComboMultiplier();
-    if (comboCount >= 2) {
-        badge.innerText = `🔥 ${comboCount} COMBO (×${mult}) 猶予:${comboGraceLeft}`;
-    } else {
-        badge.innerText = `COMBO準備 猶予:${comboGraceLeft}`;
-    }
-    badge.style.display = 'inline-block';
+    getElement('combo-label').innerText = comboCount >= 2
+        ? `🔥 ${comboCount} COMBO (×${mult}) 猶予:${comboGraceLeft}`
+        : `COMBO準備 猶予:${comboGraceLeft}`;
+    (getElement('combo-grace') as HTMLProgressElement).value = comboGraceLeft;
 }
 
 function updateGarbageUI() {
     const barBox = getElement('garbage-bar-box');
     if (!isStarted) {
         getElement('garbage-countdown').innerText = '-';
+        getElement('garbage-preview').innerText = '-';
         getElement('garbage-bar-fill').style.width = '0%';
         barBox.classList.remove('danger');
         return;
@@ -243,6 +334,7 @@ function updateGarbageUI() {
     const cfg = GARBAGE_CONFIG[assistMode];
     const remaining = cfg.interval - piecesPlacedCount;
     getElement('garbage-countdown').innerText = String(remaining);
+    getElement('garbage-preview').innerText = String(nextGarbageLines);
     const pct = Math.min(100, (piecesPlacedCount / cfg.interval) * 100);
     getElement('garbage-bar-fill').style.width = `${pct}%`;
 
@@ -253,6 +345,17 @@ function updateGarbageUI() {
     }
 }
 
+function unlockAchievement(id: string, title: string) {
+    const key = `block_puzzle_achievement_${id}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    const toast = document.createElement('p');
+    toast.className = 'achievement-toast';
+    toast.textContent = `🏆 実績解除  ${title}`;
+    getElement('achievement-notices').append(toast);
+    window.setTimeout(() => toast.remove(), 4400);
+}
+
 function updateStats(playLevelUpSound = true) {
     getElement('score').innerText = `スコア: ${score}`;
 
@@ -261,6 +364,9 @@ function updateStats(playLevelUpSound = true) {
             highScore = score;
             saveModeHighScore(assistMode, highScore);
             refreshAllModeBestBadges();
+        }
+        if (assistMode === 'hard' && score >= 1000) {
+            unlockAchievement('hard-1000', 'むずかしいモードで1000点');
         }
         getElement('high-score').innerText = `ハイスコア: ${highScore}`;
     } else {
@@ -328,10 +434,21 @@ function countPieceCells(matrix: Matrix) {
     return count;
 }
 
-// 下から1マス空きの灰色お邪魔ラインを1〜2行せり上げる
+function rollGarbageLines() {
+    return Math.random() < GARBAGE_CONFIG[assistMode].twoLineChance ? 2 : 1;
+}
+
+function burstRows(rows: number[], count: number) {
+    for (const y of rows) {
+        arena[y].forEach((value, x) => {
+            if (value !== 0) boardEffects.burst({ x, y, color: blockColor(value) }, count);
+        });
+    }
+}
+
+// 予告された行数をせり上げてから、次の行数を決める
 function addGarbageLines() {
-    const cfg = GARBAGE_CONFIG[assistMode];
-    const lineCount = Math.random() < cfg.twoLineChance ? 2 : 1;
+    const lineCount = nextGarbageLines;
 
     if (sameGarbageHoleCount === 0) {
         sameGarbageHoleCount = 1;
@@ -369,9 +486,19 @@ function addGarbageLines() {
         type: 'garbage',
         alpha: 0.65
     });
-
+    nextGarbageLines = rollGarbageLines();
+    boardEffects.shake(4, 200);
+    burstRows(addedRowIndices, 2);
     SFX.garbageRise();
 }
+
+const T_SPIN_SCORES = [
+    { text: 'T-SPIN!', multiplier: 1 },
+    { text: 'T-SPIN SINGLE!', multiplier: 5 },
+    { text: 'T-SPIN DOUBLE!', multiplier: 3.5 },
+    { text: 'T-SPIN TRIPLE!', multiplier: 3 },
+];
+const PERFECT_CLEAR_BONUS = 300;
 
 // ライン消去処理（宝石・Tスピン・コンボ連動）
 function processClearAndScoring(placedCells: number, isTSpin: boolean) {
@@ -382,6 +509,12 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
         }
     }
 
+    const spin = isTSpin ? T_SPIN_SCORES[Math.min(fullRows.length, 3)] : null;
+    if (spin) {
+        tSpins++;
+        SFX.tSpin();
+    }
+
     // ライン消去なしの場合
     if (fullRows.length === 0) {
         if (comboCount > 0) {
@@ -389,8 +522,10 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
         }
         const mult = getComboMultiplier();
         const placementScore = Math.round(placedCells * mult);
-        const tSpinNoLineScore = isTSpin ? 10 : 0;
-        score += placementScore + tSpinNoLineScore;
+        score += placementScore + (spin ? 10 : 0);
+        if (spin) {
+            floatingTexts.push({ text: spin.text, y: Math.max(3.5, player.pos.y), alpha: 1, color: '#F538FF' });
+        }
 
         if (comboCount > 0 && comboGraceLeft <= 0) {
             comboCount = 0;
@@ -398,11 +533,12 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
         }
 
         updateStats(true);
-        return false;
+        return 0;
     }
 
     // ライン消去ありの場合：コンボ加算＆猶予3手リセット
     comboCount++;
+    maxCombo = Math.max(maxCombo, comboCount);
     comboGraceLeft = COMBO_GRACE_TURNS;
     const mult = getComboMultiplier();
 
@@ -426,6 +562,16 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
     // 元々揃っていた行以外に追加で消えた行数
     const extraRowsCleared = rowsToClear.size - fullRows.length;
     const sortedRows = Array.from(rowsToClear).sort((a, b) => a - b);
+    for (const y of sortedRows) {
+        gemsCleared += arena[y].filter(cell => cell > 10).length;
+    }
+    const fourLineClear = fullRows.length === 4;
+    if (gemTriggered || fourLineClear) {
+        boardEffects.shake(gemTriggered ? 5 : 4, 250);
+        burstRows(sortedRows, 3);
+    }
+    if (fourLineClear) unlockAchievement('first-tetris', '初テトリス達成');
+    if (comboCount >= 5) unlockAchievement('combo-5', '5コンボ達成');
 
     clearFlashEffects.push({
         rows: sortedRows,
@@ -436,9 +582,9 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
     let textY = Math.max(3.5, sortedRows[0]);
 
     // Tスピン表示
-    if (isTSpin) {
+    if (spin) {
         floatingTexts.push({
-            text: `T-SPIN!`,
+            text: spin.text,
             y: textY,
             alpha: 1.0,
             color: '#F538FF'
@@ -478,16 +624,30 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
     // スコア加算（配置マス数＋ライン消去＋宝石＋Tスピン × コンボ倍率）
     const placementScore = Math.round(placedCells * mult);
     const gemBonus = gemTriggered ? (extraRowsCleared > 0 ? 20 : 35) : 0;
-    const tSpinBonus = isTSpin ? clearedCount * 40 : 0;
+    const tSpinBonus = spin ? fullRows.length ** 2 * 10 * (spin.multiplier - 1) : 0;
     const baseClearScore = clearedCount * clearedCount * 10 + gemBonus + tSpinBonus;
     score += placementScore + Math.round(baseClearScore * mult);
+    if (isArenaEmpty(arena)) {
+        score += PERFECT_CLEAR_BONUS;
+        floatingTexts.push({
+            text: `PERFECT CLEAR! +${PERFECT_CLEAR_BONUS}`,
+            y: ROWS / 2,
+            alpha: 1,
+            color: '#FFE138',
+        });
+        boardEffects.shake(5, 290);
+        if (!gemTriggered && !fourLineClear) {
+            for (let x = 0; x < COLS; x++) {
+                boardEffects.burst({ x, y: ROWS / 2 + 1, color: colors[x % 7 + 1] }, 5);
+            }
+        }
+        SFX.perfectClear();
+    }
 
     // 効果音再生
-    if (isTSpin) {
-        SFX.tSpin();
-    } else if (gemTriggered) {
+    if (gemTriggered) {
         SFX.gemClear();
-    } else {
+    } else if (!spin) {
         SFX.lineClear(clearedCount);
     }
     if (comboCount >= 2) {
@@ -495,7 +655,7 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
     }
 
     updateStats(true);
-    return true;
+    return fullRows.length;
 }
 
 function handlePieceLocked() {
@@ -507,7 +667,9 @@ function handlePieceLocked() {
 
     const cleared = processClearAndScoring(placedCells, isTSpin);
 
-    if (!cleared) {
+    if (cleared > 0) {
+        piecesPlacedCount = Math.max(0, piecesPlacedCount - Math.min(cleared, 2));
+    } else {
         piecesPlacedCount++;
         const cfg = GARBAGE_CONFIG[assistMode];
         if (piecesPlacedCount >= cfg.interval) {
@@ -527,8 +689,14 @@ function handlePieceLocked() {
 
 function triggerGameOver() {
     isGameOver = true;
+    syncGameLoop();
     SFX.gameOver();
     getElement('final-score').innerText = `最終スコア: ${score}`;
+    getElement('new-record').hidden = score <= bestAtStart;
+    getElement('result-combo').innerText = String(maxCombo);
+    getElement('result-lines').innerText = String(totalLines);
+    getElement('result-spins').innerText = String(tSpins);
+    getElement('result-gems').innerText = String(gemsCleared);
     getElement('gameover-screen').style.display = 'flex';
 }
 
@@ -908,6 +1076,10 @@ function drawGemIcon(ctx: CanvasRenderingContext2D, x: number, y: number) {
     ctx.fill();
 }
 
+function blockColor(value: number) {
+    return colors[value > 10 ? value - 10 : value];
+}
+
 function drawBlock(ctx: CanvasRenderingContext2D, x: number, y: number, value: number, isGhost = false) {
     const isGem = value > 10;
     const colorIndex = isGem ? value - 10 : value;
@@ -1011,7 +1183,7 @@ function getGhostPosition() {
     return ghost.pos;
 }
 
-function draw() {
+function draw(delta = 0) {
     context.fillStyle = '#111';
     context.fillRect(0, 0, COLS, ROWS);
 
@@ -1032,14 +1204,18 @@ function draw() {
 
     drawMatrix(context, arena, {x: 0, y: 0});
 
-    if (isStarted && !isGameOver) {
+    if (isStarted && !isGameOver && settings.ghost !== 'off') {
         const ghostPos = getGhostPosition();
+        context.save();
+        context.globalAlpha = GHOST_OPACITY[settings.ghost];
         drawMatrix(context, player.matrix, ghostPos, true);
+        context.restore();
     }
 
     if (isStarted) {
         drawMatrix(context, player.matrix, player.pos);
     }
+    boardEffects.draw(delta);
 
     for (let i = clearFlashEffects.length - 1; i >= 0; i--) {
         const eff = clearFlashEffects[i];
@@ -1053,7 +1229,7 @@ function draw() {
         for (const r of eff.rows) {
             context.fillRect(0, r, COLS, 1);
         }
-        eff.alpha -= 0.06;
+        eff.alpha -= 0.0036 * delta;
         if (eff.alpha <= 0) {
             clearFlashEffects.splice(i, 1);
         }
@@ -1071,8 +1247,8 @@ function draw() {
         context.fillText(ft.text, COLS / 2, ft.y);
         context.restore();
 
-        ft.y -= 0.03;
-        ft.alpha -= 0.018;
+        ft.y -= 0.0018 * delta;
+        ft.alpha -= 0.00108 * delta;
         if (ft.alpha <= 0) {
             floatingTexts.splice(i, 1);
         }
@@ -1089,46 +1265,54 @@ function merge(targetArena: Matrix, targetPlayer: Placement) {
     });
 }
 
+function isGrounded() {
+    return collide(arena, { matrix: player.matrix, pos: { x: player.pos.x, y: player.pos.y + 1 } });
+}
+
+function resetLockDelay(wasGrounded: boolean) {
+    if (wasGrounded && lockResets < MAX_LOCK_RESETS) {
+        lockElapsed = 0;
+        lockResets++;
+    }
+}
+
 function playerDrop(isManual = false) {
-    if (isGameOver || isPaused || !isStarted || isHelpOpen) return;
-    player.pos.y++;
-    if (collide(arena, player)) {
-        player.pos.y--;
-        handlePieceLocked();
-    } else {
+    if (!isGrounded()) {
+        player.pos.y++;
         player.lastActionWasRotate = false;
         if (isManual) {
             SFX.softDrop();
         }
+        dropCounter = 0;
     }
-    dropCounter = 0;
 }
 
 function playerHardDrop() {
-    if (isGameOver || isPaused || !isStarted || isHelpOpen) return;
-    let droppedRows = 0;
-    while (!collide(arena, player)) {
-        player.pos.y++;
-        droppedRows++;
-    }
-    player.pos.y--;
-    droppedRows--;
-
+    const landing = getGhostPosition();
+    const droppedRows = landing.y - player.pos.y;
+    player.matrix.forEach((row, y) => row.forEach((value, x) => {
+        if (value === 0) return;
+        const cell = { x: player.pos.x + x, y: player.pos.y + y, color: blockColor(value) };
+        boardEffects.trail(cell, droppedRows);
+        boardEffects.burst({ ...cell, y: landing.y + y }, 3);
+    }));
+    boardEffects.shake(2.5, 135);
+    player.pos = landing;
     if (droppedRows > 0) {
         player.lastActionWasRotate = false;
     }
     SFX.hardDrop();
     handlePieceLocked();
-    dropCounter = 0;
 }
 
 function playerMove(dir: number) {
-    if (isGameOver || isPaused || !isStarted || isHelpOpen) return;
+    const wasGrounded = isGrounded();
     player.pos.x += dir;
     if (collide(arena, player)) {
         player.pos.x -= dir;
     } else {
         player.lastActionWasRotate = false;
+        resetLockDelay(wasGrounded);
         SFX.move();
     }
 }
@@ -1185,6 +1369,9 @@ function spawnPiece(pieceData: PieceData) {
         pos: { x: (COLS / 2 | 0) - (matrix[0].length / 2 | 0), y: 0 },
         lastActionWasRotate: false,
     };
+    dropCounter = 0;
+    lockElapsed = 0;
+    lockResets = 0;
 }
 
 function playerReset() {
@@ -1222,7 +1409,7 @@ function playerReset() {
 }
 
 function playerHold() {
-    if (isGameOver || isPaused || !isStarted || !canHold || isHelpOpen) return;
+    if (!canHold) return;
 
     SFX.hold();
     const currentData = { type: player.type, gemIndex: player.gemIndex };
@@ -1233,6 +1420,7 @@ function playerHold() {
         const temp = currentData;
         spawnPiece(holdPieceData);
         holdPieceData = temp;
+        if (collide(arena, player)) triggerGameOver();
     }
     drawPreview(holdContext, holdPieceData);
     canHold = false;
@@ -1240,7 +1428,7 @@ function playerHold() {
 
 // Tスピンにも対応したシンプルな壁・床蹴り付き回転
 function playerRotate(dir: number) {
-    if (isGameOver || isPaused || !isStarted || isHelpOpen) return;
+    const wasGrounded = isGrounded();
     const origX = player.pos.x;
     const origY = player.pos.y;
 
@@ -1263,6 +1451,7 @@ function playerRotate(dir: number) {
         player.pos.y = origY + ky;
         if (!collide(arena, player)) {
             player.lastActionWasRotate = true;
+            resetLockDelay(wasGrounded);
             SFX.rotate();
             return;
         }
@@ -1289,37 +1478,146 @@ function rotate(matrix: Matrix, dir: number) {
 let dropCounter = 0;
 let lastTime = 0;
 
-function update(time = 0) {
-    if (isGameOver || isPaused || !isStarted) return;
+function canPlay() {
+    return isStarted && !isGameOver && !isPaused && !isHelpOpen && !settingsModal.open && !document.hidden;
+}
 
-    const deltaTime = time - lastTime;
+function clearHeldControls() {
+    heldControls.clear();
+    for (const button of activePointers.values()) button.classList.remove('is-held');
+    activePointers.clear();
+    heldDirection = 0;
+    horizontalWait = 0;
+    softDropWait = 0;
+}
+
+function setHorizontalDirection(direction: number) {
+    heldDirection = direction;
+    horizontalWait = MOVE_TIMINGS[settings.speed].das;
+    if (direction !== 0) playerMove(direction);
+}
+
+function isControlHeld(control: RepeatControl) {
+    for (const held of heldControls.values()) {
+        if (held === control) return true;
+    }
+    return false;
+}
+
+function pressControl(code: string, source?: string) {
+    if (!canPlay()) return;
+    if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'ArrowDown') {
+        const alreadyHeld = isControlHeld(code);
+        if (source !== undefined) heldControls.set(source, code);
+        if (alreadyHeld) return;
+        if (code === 'ArrowDown') {
+            softDropWait = SOFT_DROP_INTERVAL;
+            playerDrop(true);
+        } else {
+            const direction = code === 'ArrowLeft' ? -1 : 1;
+            if (source === undefined) playerMove(direction);
+            else setHorizontalDirection(direction);
+        }
+    } else if (code === 'Space') {
+        playerHardDrop();
+    } else if (code === 'ArrowUp' || code === 'KeyX') {
+        playerRotate(1);
+    } else if (code === 'KeyZ') {
+        playerRotate(-1);
+    } else if (code === 'KeyC' || code === 'ShiftLeft' || code === 'ShiftRight') {
+        playerHold();
+    }
+}
+
+function releaseControl(source: string) {
+    const code = heldControls.get(source);
+    if (!code) return;
+    heldControls.delete(source);
+    if (!canPlay() || isControlHeld(code)) return;
+    if (code === 'ArrowLeft' && heldDirection === -1) {
+        setHorizontalDirection(isControlHeld('ArrowRight') ? 1 : 0);
+    } else if (code === 'ArrowRight' && heldDirection === 1) {
+        setHorizontalDirection(isControlHeld('ArrowLeft') ? -1 : 0);
+    }
+}
+
+function updateHeldControls(delta: number) {
+    if (heldDirection !== 0) {
+        horizontalWait -= delta;
+        while (horizontalWait <= 0) {
+            playerMove(heldDirection);
+            horizontalWait += MOVE_TIMINGS[settings.speed].arr;
+        }
+    }
+    if (isControlHeld('ArrowDown')) {
+        softDropWait -= delta;
+        while (softDropWait <= 0) {
+            playerDrop(true);
+            softDropWait += SOFT_DROP_INTERVAL;
+        }
+    }
+}
+
+function syncGameLoop() {
+    if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
+    clearHeldControls();
+    const playing = canPlay();
+    for (const button of padButtons) button.disabled = !playing;
+    padPause.disabled = !isStarted || isGameOver || isHelpOpen || settingsModal.open;
+    padPause.textContent = isPaused ? '再開' : '一時停止';
+    if (playing) {
+        lastTime = performance.now();
+        SFX.music.resume();
+        animationFrameId = requestAnimationFrame(update);
+    } else {
+        SFX.music.pause();
+    }
+}
+
+function update(time: number) {
+    animationFrameId = null;
+    if (!canPlay()) return;
+
+    const deltaTime = Math.max(0, time - lastTime);
     lastTime = time;
 
-    dropCounter += deltaTime;
-    if (dropCounter > dropInterval) {
-        playerDrop(false);
+    if (isGrounded()) {
+        lockElapsed += deltaTime;
+    }
+    updateHeldControls(Math.min(deltaTime, 100));
+    if (isGrounded() && lockElapsed >= LOCK_DELAY) {
+        handlePieceLocked();
+    } else {
+        dropCounter += deltaTime;
+        if (dropCounter >= dropInterval) {
+            dropCounter = 0;
+            playerDrop();
+        }
     }
 
-    draw();
+    draw(deltaTime);
     drawNextQueue();
     if (holdPieceData) drawPreview(holdContext, holdPieceData);
-    animationFrameId = requestAnimationFrame(update);
+    if (canPlay()) {
+        SFX.music.update(isArenaInPinch(arena));
+        animationFrameId = requestAnimationFrame(update);
+    }
 }
 
 function togglePause() {
-    if (!isStarted || isGameOver || isHelpOpen) return;
+    if (!isStarted || isGameOver || isHelpOpen || settingsModal.open) return;
     isPaused = !isPaused;
     SFX.pause(isPaused);
     getElement('pause-screen').style.display = isPaused ? 'flex' : 'none';
-    if (!isPaused) {
-        lastTime = performance.now();
-        update();
-    }
+    syncGameLoop();
 }
 
 function showTitleScreen() {
-    if (animationFrameId) cancelAnimationFrame(animationFrameId);
     isStarted = false;
+    syncGameLoop();
     isPaused = false;
     isGameOver = false;
     score = 0;
@@ -1330,6 +1628,7 @@ function showTitleScreen() {
     arena.forEach(row => row.fill(0));
     clearFlashEffects = [];
     floatingTexts = [];
+    boardEffects.reset();
     drawPreview(holdContext, null);
     nextContext.fillStyle = '#111';
     nextContext.fillRect(0, 0, 5, 14);
@@ -1359,15 +1658,19 @@ function startGame(selectedMode: Mode) {
 }
 
 function resetGame() {
-    if (animationFrameId) cancelAnimationFrame(animationFrameId);
     arena.forEach(row => row.fill(0));
     score = 0;
     highScore = getModeHighScore(assistMode);
+    bestAtStart = highScore;
     totalLines = 0;
+    maxCombo = 0;
+    tSpins = 0;
+    gemsCleared = 0;
     level = 1;
     comboCount = 0;
     comboGraceLeft = 0;
     piecesPlacedCount = 0;
+    nextGarbageLines = rollGarbageLines();
     currentGarbageHoleX = Math.floor(Math.random() * COLS);
     sameGarbageHoleCount = 0;
     isGameOver = false;
@@ -1379,14 +1682,16 @@ function resetGame() {
     recentHistory = [];
     clearFlashEffects = [];
     floatingTexts = [];
+    boardEffects.reset();
     updateStats(false);
     updateGarbageUI();
     drawPreview(holdContext, null);
     getElement('pause-screen').style.display = 'none';
     getElement('gameover-screen').style.display = 'none';
     playerReset();
-    lastTime = performance.now();
-    update();
+    SFX.music.start();
+    syncGameLoop();
+    draw();
 }
 
 const colors = [
@@ -1401,12 +1706,55 @@ const colors = [
     '#7A7A7A',
 ];
 
-document.addEventListener('keydown', event => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
-        event.preventDefault();
+function setTouchControls(enabled: boolean) {
+    if (document.body.classList.contains('touch-controls') === enabled) return;
+    document.body.classList.toggle('touch-controls', enabled);
+    clearHeldControls();
+}
+
+setTouchControls(coarsePointer.matches);
+coarsePointer.addEventListener('change', event => setTouchControls(event.matches));
+document.addEventListener('click', event => {
+    if (event instanceof PointerEvent && event.pointerType === 'touch') setTouchControls(true);
+    if (event instanceof PointerEvent && event.pointerType === 'mouse' && !coarsePointer.matches &&
+        event.target instanceof Node && !virtualPad.contains(event.target)) {
+        setTouchControls(false);
     }
+});
+
+for (const button of padButtons) {
+    const code = button.dataset.control!;
+    button.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || !canPlay()) return;
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        activePointers.set(event.pointerId, button);
+        button.classList.add('is-held');
+        pressControl(code, `pointer:${event.pointerId}`);
+    });
+    const endPress = (event: PointerEvent) => {
+        if (!activePointers.delete(event.pointerId)) return;
+        if (![...activePointers.values()].includes(button)) button.classList.remove('is-held');
+        releaseControl(`pointer:${event.pointerId}`);
+    };
+    button.addEventListener('pointerup', endPress);
+    button.addEventListener('pointercancel', endPress);
+    button.addEventListener('lostpointercapture', endPress);
+    button.addEventListener('click', event => {
+        if (event.detail === 0) pressControl(code);
+    });
+}
+virtualPad.addEventListener('contextmenu', event => event.preventDefault());
+padPause.addEventListener('click', togglePause);
+
+document.addEventListener('keydown', event => {
+    if (settingsModal.open || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
+        event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target instanceof Node && virtualPad.contains(event.target) &&
+        (event.code === 'Space' || event.code === 'Enter')) return;
 
     if (event.code === 'KeyH' || event.key === '?') {
+        if (event.repeat) return;
         if (isHelpOpen) {
             closeHelpModal();
         } else {
@@ -1416,33 +1764,30 @@ document.addEventListener('keydown', event => {
     }
 
     if (isHelpOpen) {
-        if (event.code === 'Escape' || event.code === 'Enter' || event.code === 'Space') {
+        if (!event.repeat && ['Escape', 'Enter', 'Space'].includes(event.code)) {
+            event.preventDefault();
             closeHelpModal();
         }
         return;
     }
 
     if (event.code === 'KeyP' || event.code === 'Escape') {
-        togglePause();
+        if (!event.repeat) togglePause();
         return;
     }
 
-    if (event.code === 'ArrowLeft') {
-        playerMove(-1);
-    } else if (event.code === 'ArrowRight') {
-        playerMove(1);
-    } else if (event.code === 'ArrowDown') {
-        playerDrop(true);
-    } else if (event.code === 'Space') {
-        playerHardDrop();
-    } else if (event.code === 'ArrowUp' || event.code === 'KeyX') {
-        playerRotate(1);
-    } else if (event.code === 'KeyZ') {
-        playerRotate(-1);
-    } else if (event.code === 'KeyC' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-        playerHold();
+    if (!canPlay()) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
+        event.preventDefault();
     }
+    if (event.repeat) return;
+
+    pressControl(event.code, `key:${event.code}`);
 });
+
+document.addEventListener('keyup', event => releaseControl(`key:${event.code}`));
+window.addEventListener('blur', clearHeldControls);
+document.addEventListener('visibilitychange', syncGameLoop);
 
 getElement('restart-btn').addEventListener('click', () => {
     SFX.gameStart();
