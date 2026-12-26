@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+        <title>APEX RUSH | カートレース</title>
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <canvas id="view"></canvas>
+        <div id="shade"></div>
+        <header>
+            <a href="../../">‹　ゲーム一覧</a>
+            <div>
+                <button id="sound" aria-label="サウンド"></button
+                ><button id="pause" hidden aria-label="一時停止">Ⅱ</button>
+            </div>
+        </header>
+        <main>
+            <div class="label"><i></i> COASTAL CIRCUIT</div>
+            <h1>APEX<br /><em>RUSH</em></h1>
+            <p id="info">サンセット・コーブ　 /　 3周　 /　 6台</p>
+            <button id="start"><span>レース開始</span><b>❯❯</b></button>
+            <div id="best"></div>
+        </main>
+        <footer>
+            <span><kbd>↑</kbd> 加速</span><span><kbd>↓</kbd> ブレーキ</span
+            ><span><kbd>←</kbd><kbd>→</kbd> ステアリング</span
+            ><span><kbd>SPACE</kbd> ドリフト → 離してブースト</span>
+        </footer>
+        <section hidden>
+            <div id="rank"></div>
+            <div id="lap"></div>
+            <div id="time"></div>
+            <canvas id="map" width="360" height="300"></canvas>
+            <div id="meter">
+                <strong></strong> km/h
+                <div id="bar"><div></div></div>
+            </div>
+            <div id="feedback"></div>
+            <div id="call"></div>
+            <div id="touch">
+                <div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div>
+                <div><button data-key="ArrowDown">減速</button><button data-key="Space">DRIFT</button></div>
+            </div>
+        </section>
+        <script type="module" src="./main.ts"></script>
+    </body>
+</html>

@@ -21,7 +21,22 @@
                     /></svg
                 >BEST <strong id="record">0</strong>
             </div>
-            <button id="sound" aria-label="効果音" aria-pressed="true">
+            <button id="music" aria-label="BGM" title="BGM" aria-pressed="true">
+                <svg viewBox="0 0 24 24">
+                    <path d="M9 17V6l12-3v12M9 10l12-3" />
+                    <g fill="currentColor">
+                        <ellipse cx="6" cy="18" rx="3" ry="2.5" />
+                        <ellipse cx="18" cy="16" rx="3" ry="2.5" />
+                    </g>
+                    <path id="slash" d="M3 3l18 18" />
+                </svg>
+            </button>
+            <button
+                title="効果音"
+                id="sound"
+                aria-label="効果音"
+                aria-pressed="true"
+            >
                 <svg viewBox="0 0 24 24">
                     <path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z" />
                     <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
@@ -33,7 +48,9 @@
         <div id="scenery" aria-hidden="true">
             <i>A</i><i>K</i><i>S</i><i>J</i><b>★</b><b>★</b><b>★</b><b>★</b>
         </div>
-        <canvas aria-hidden="true"></canvas>
+        <audio src="./rush.mp3" preload="auto"></audio>
+        <canvas id="stars" aria-hidden="true"></canvas>
+        <canvas id="glow" aria-hidden="true"></canvas>
         <main>
             <div id="hero"><img src="./star.webp" alt="" /></div>
             <section id="intro">

@@ -397,3 +397,24 @@ h2 {
         animation: none !important;
     }
 }
+#music[aria-pressed='true'] #slash {
+    display: none;
+}
+#glow {
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: screen;
+}
+@media (max-width: 410px) {
+    header a {
+        font-size: 0;
+        gap: 0;
+    }
+    header #best {
+        padding: 0 6px;
+        font-size: 11px;
+    }
+    header > * {
+        padding: 0;
+    }
+}

@@ -25,6 +25,7 @@ export default defineConfig({
                 './index.html',
                 './games/tetris/index.html',
                 './games/typing/index.html',
+                './games/apex/index.html',
             ].map(path => fileURLToPath(new URL(path, import.meta.url))),
         },
     },

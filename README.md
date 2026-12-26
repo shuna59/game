@@ -7,6 +7,7 @@ TypeScript と Vite で作ったブラウザゲーム集です。
 | `/` | ゲーム一覧 |
 | `/games/tetris/` | テトリス |
 | `/games/typing/` | 60秒間で星を集めるタイピングゲーム STAR RUSH |
+| `/games/apex/` | 6台で海岸コースを3周する3Dカートレース APEX RUSH |
 
 ## GitHub Codespaces で起動
 
@@ -26,3 +27,9 @@ pnpm run dev
 1. `games/<ゲーム名>/` に `index.html`、TypeScript、CSSをまとめます。`games/typing/` が実装例です。
 2. `vite.config.js` の `build.rolldownOptions.input` に新しい `index.html` を追加します。
 3. ルートの `index.html` に `./games/<ゲーム名>/` へのカードを追加します。ゲームページから一覧に戻るリンクは `../../` を使います。
+
+## APEX RUSH の操作
+
+WebGL 2 対応ブラウザでプレイできます。↑で加速、↓でブレーキ、左右でステアリング、Esc で一時停止・再開します。WASD でも操作できます。タッチ操作では自動で加速します。
+
+コーナーで左右に曲がりながら Space（タッチ操作では DRIFT）を押し続け、火花がオレンジ色になったら離すとブーストします。路面の青い矢印を踏んでも加速できます。

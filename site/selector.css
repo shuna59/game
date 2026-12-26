@@ -113,3 +113,28 @@ h1 {
     .game-list { grid-template-columns: 1fr; }
     .card-art { height: 8.5rem; }
 }
+
+.apex-art {
+    position: relative;
+    isolation: isolate;
+    justify-content: start;
+    padding-left: 6%;
+    font: italic 1000 clamp(1.3rem, 3vw, 2rem) system-ui;
+    letter-spacing: -.06em;
+}
+
+.apex-art img, .apex-art::before {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 58%;
+    z-index: -2;
+}
+
+.apex-art::before {
+    content: "";
+    background: linear-gradient(110deg, #091427da, transparent 75%);
+    z-index: -1;
+}

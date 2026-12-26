@@ -1,4 +1,6 @@
-const canvas = document.querySelector('canvas')!;
+// 星を飛ばす burst と効果音を鳴らす sound で、キーを打った結果を伝える。
+
+const canvas = document.querySelector<HTMLCanvasElement>('#stars')!;
 const context = canvas.getContext('2d')!;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const mascot = document.querySelector('img')!;
@@ -11,6 +13,8 @@ const particles: {
     spin: number;
     birth: number;
 }[] = [];
+
+// 画面の細かさに合わせて描画用の点を増やす。負荷を抑えるため最大2倍までにする。
 function resize() {
     const ratio = Math.min(devicePixelRatio, 2);
     canvas.width = innerWidth * ratio;
@@ -21,6 +25,7 @@ function resize() {
 }
 resize();
 window.addEventListener('resize', resize);
+// 長い半径と短い半径を交互に使い、星の先端とくぼみを順につなぐ。
 const star = new Path2D();
 for (let i = 0; i < 10; i++) {
     const angle = (i * Math.PI) / 5 - Math.PI / 2;
@@ -28,18 +33,26 @@ for (let i = 0; i < 10; i++) {
     star.lineTo(radius * Math.cos(angle), radius * Math.sin(angle));
 }
 star.closePath();
+
+// 前の絵を消し、それぞれの星が生まれてからの秒数を使って今の姿を描く。
 function draw() {
     context.clearRect(0, 0, innerWidth, innerHeight);
     const now = performance.now();
+    // 消えた星を途中で取り除いても、まだ調べていない星の番号が変わらないように後ろから見る。
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         const t = (now - p.birth) / 1000;
+
+        // 1.15秒で消えきった星を外す。最後の星が消えたら次の描画を予約しない。
         if (t > 1.15) {
             particles.splice(i, 1);
             continue;
         }
+        // 手前に飛んでくる星ほど大きく描き、移動する距離も大きくする。
         const scale = 1 / (1 - t * p.z);
         context.save();
+
+        // 画面では下がプラス。最初は上に飛び、時間の2乗に比例して下へ引かれる。
         context.translate(
             p.x + p.vx * t * scale,
             p.y + (p.vy * t + 480 * t * t) * scale,
@@ -50,6 +63,7 @@ function draw() {
         const angle = t * p.spin * 2;
         context.lineJoin = 'round';
         context.lineWidth = 3;
+        // 星を少しずつずらして重ねると、回転したときに厚みが見える。
         for (let depth = 5; depth >= 0; depth--) {
             context.save();
             context.translate(depth * Math.sin(angle), 0);
@@ -64,6 +78,8 @@ function draw() {
     }
     if (particles.length) requestAnimationFrame(draw);
 }
+
+// マスコットを弾ませて、そこから指定された数の星を飛ばす。
 export function burst(count: number) {
     if (reduced.matches) return;
     const rect = mascot.getBoundingClientRect();
@@ -76,6 +92,8 @@ export function burst(count: number) {
         ],
         { duration: 210 },
     );
+
+    // 星がすでに飛んでいれば、動いている描画処理に新しい星を加えるだけでよい。
     if (!particles.length) requestAnimationFrame(draw);
     for (let i = 0; i < count; i++) {
         particles.push({
@@ -91,6 +109,8 @@ export function burst(count: number) {
 }
 let audio: AudioContext | undefined;
 let reward: AudioBuffer | undefined;
+
+// ボタン操作をきっかけに音を使えるようにする。ごほうびの音は初回だけ読み込む。
 export function unlock() {
     if (!audio) {
         audio = new AudioContext();
@@ -103,6 +123,8 @@ export function unlock() {
     }
     void audio.resume();
 }
+
+// 単語完成時は専用の音を優先する。読み込み中なら通常の電子音で知らせる。
 export function sound(combo: number, complete = false) {
     if (!audio || audio.state === 'closed') return;
     const time = audio.currentTime;
@@ -116,6 +138,8 @@ export function sound(combo: number, complete = false) {
         source.start();
         return;
     }
+
+    // ミスの合図は負の値で届く。ミスでは音を低くし、正解ではコンボに合わせて高くする。
     const tone = audio.createOscillator();
     tone.type = combo < 0 ? 'triangle' : 'sine';
     const pitch = combo < 0 ? 155 : 380 + Math.min(combo, 40) * 11;

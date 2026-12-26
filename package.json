@@ -11,8 +11,13 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/three": "0.180.0",
+    "@webgpu/types": "^0.1.74",
     "typescript": "^5.9.3",
     "vite": "^8.0.0",
     "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "three": "0.180.0"
   }
 }
