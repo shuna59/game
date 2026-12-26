@@ -1,0 +1,22 @@
+:root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    color: #f4f6fa;
+    background: #101319;
+    --muted: #b0b9c9;
+    --surface: #1a202b;
+    --border: #3a4556;
+    --accent: #92f2c4;
+    --mono: ui-monospace, "Cascadia Code", monospace;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+a { color: inherit; }
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>STAR RUSH | タイピング</title>
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <header>
+            <a href="../../"
+                ><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg
+                >ゲーム一覧</a
+            >
+            <div id="best">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        fill="#ffd52e"
+                        stroke="#e78a00"
+                        d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-5 1h10"
+                    /></svg
+                >BEST <strong id="record">0</strong>
+            </div>
+            <button id="sound" aria-label="効果音" aria-pressed="true">
+                <svg viewBox="0 0 24 24">
+                    <path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z" />
+                    <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+                    <path id="mute" d="m16 9 6 6m0-6-6 6" />
+                </svg>
+            </button>
+            <button id="help" aria-label="遊び方">?</button>
+        </header>
+        <div id="scenery" aria-hidden="true">
+            <i>A</i><i>K</i><i>S</i><i>J</i><b>★</b><b>★</b><b>★</b><b>★</b>
+        </div>
+        <canvas aria-hidden="true"></canvas>
+        <main>
+            <div id="hero"><img src="./star.webp" alt="" /></div>
+            <section id="intro">
+                <h1><span>STAR</span> <span>RUSH</span></h1>
+                <p>60秒で、星をいくつ集められる？</p>
+            </section>
+            <section id="play" hidden>
+                <div class="stats">
+                    <span>TIME <strong id="time"></strong></span
+                    ><span>STARS <strong id="score"></strong></span
+                    ><span><strong id="combo"></strong> COMBO</span>
+                </div>
+                <progress max="60" value="60"></progress>
+                <div id="word"></div>
+                <div id="prompt" lang="en"></div>
+                <input
+                    id="keys"
+                    aria-label="英字を入力"
+                    lang="en"
+                    inputmode="text"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                />
+                <button id="pause">Ⅱ　一時停止</button>
+            </section>
+            <section id="result" hidden aria-live="polite">
+                <h2 id="rank"></h2>
+                <strong id="total"></strong>
+                <p id="details"></p>
+            </section>
+            <div id="actions">
+                <button id="start">
+                    <svg viewBox="0 0 24 24">
+                        <path fill="currentColor" d="M6 4v16l14-8z" /></svg
+                    ><span>スタート</span>
+                </button>
+                <small><kbd>Space</kbd> キーでもスタート</small>
+            </div>
+        </main>
+        <dialog>
+            <h2>遊び方</h2>
+            <p>
+                半角英数に切り替えて、表示された英字を順番に入力しよう。制限時間は60秒！
+            </p>
+            <p>
+                正解で星を1個、単語完成でさらに5個ゲット。10コンボごとに1打の星が増えて最大5個に！
+                ミスするとコンボはリセット。
+            </p>
+            <p>Escキーで一時停止できます。</p>
+            <button id="close">とじる</button
+            ><button id="reset">タイトルへ戻る</button>
+        </dialog>
+        <script type="module" src="./main.ts"></script>
+    </body>
+</html>

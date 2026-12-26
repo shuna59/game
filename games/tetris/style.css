@@ -29,6 +29,20 @@ h1 {
     margin: 0;
     letter-spacing: 2px;
 }
+.game-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.game-list-link {
+    color: #ddd;
+    font-size: 12px;
+    text-underline-offset: 3px;
+}
+.game-list-link:focus-visible {
+    outline: 2px solid #0dc2ff;
+    outline-offset: 3px;
+}
 .stats-bar {
     display: flex;
     align-items: center;

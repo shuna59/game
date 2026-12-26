@@ -1748,7 +1748,8 @@ virtualPad.addEventListener('contextmenu', event => event.preventDefault());
 padPause.addEventListener('click', togglePause);
 
 document.addEventListener('keydown', event => {
-    if (settingsModal.open || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
+    if (settingsModal.open || event.target instanceof HTMLAnchorElement ||
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
         event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target instanceof Node && virtualPad.contains(event.target) &&
         (event.code === 'Space' || event.code === 'Enter')) return;

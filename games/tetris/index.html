@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>テトリス</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="top-header">
+        <div class="game-heading">
+            <a class="game-list-link" href="../../">← ゲーム一覧</a>
+            <h1>テトリス</h1>
+        </div>
+        <div class="stats-bar">
+            <div id="score">スコア: 0</div>
+            <div id="high-score">ハイスコア: -</div>
+            <div id="level-lines">Lv.1 / 0ライン</div>
+            <div id="combo-badge">
+                <span id="combo-label"></span>
+                <progress id="combo-grace" max="3" value="0" aria-label="コンボの残り猶予"></progress>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-layout">
+        <!-- 左側：HOLD・モード表示・説明ボタン・効果音 -->
+        <div class="side-column hold-column">
+            <div class="panel">
+                HOLD
+                <canvas id="hold-canvas" width="160" height="160"></canvas>
+            </div>
+
+            <div class="mode-status">
+                <span class="desktop-label">現在のモード<br></span>
+                <span class="mode-badge" id="current-mode-label">未選択</span>
+            </div>
+
+            <button class="side-btn help-btn" id="open-help-btn">？ <span class="desktop-label">ルール</span>説明<span class="keyboard-label"> (H)</span></button>
+            <button class="side-btn" id="open-settings-btn">⚙ 設定</button>
+
+            <div class="sound-box">
+                <button class="sound-btn" id="sound-toggle">🔊 効果音: ON</button>
+                <input type="range" id="volume-slider" min="0" max="100" value="75" aria-label="効果音の音量">
+            </div>
+
+            <button class="side-btn" id="back-to-title-btn"><span class="desktop-label">🔄 </span>モード<span class="desktop-label">選択へ</span></button>
+        </div>
+
+        <!-- 中央：大きなゲーム盤面（箱） ＋ 箱のすぐ下にお邪魔ゲージ -->
+        <div class="center-column">
+            <div class="game-container">
+                <canvas id="tetris" width="600" height="1000"></canvas>
+
+                <!-- 難易度選択画面 -->
+                <div id="start-screen" class="overlay-screen">
+                    <h2>モード選択</h2>
+                    <div class="mode-buttons">
+                        <button class="mode-select-btn btn-mode-very-easy" data-mode="very_easy">
+                            <span class="mode-title">かなりやさしい <span class="mode-best" id="best-very_easy">ハイスコア: 0</span></span>
+                            <span class="mode-desc">有利なブロックがかなり出やすい</span>
+                        </button>
+                        <button class="mode-select-btn btn-mode-easy" data-mode="easy">
+                            <span class="mode-title">やさしい <span class="mode-best" id="best-easy">ハイスコア: 0</span></span>
+                            <span class="mode-desc">少し有利なブロックが出やすい</span>
+                        </button>
+                        <button class="mode-select-btn btn-mode-normal" data-mode="normal">
+                            <span class="mode-title">普通 <span class="mode-best" id="best-normal">ハイスコア: 0</span></span>
+                            <span class="mode-desc">7種類のブロックが均等に出現</span>
+                        </button>
+                        <button class="mode-select-btn btn-mode-slightly-hard" data-mode="slightly_hard">
+                            <span class="mode-title">すこしむずかしい <span class="mode-best" id="best-slightly_hard">ハイスコア: 0</span></span>
+                            <span class="mode-desc">置きにくい形のブロックがやや出やすい</span>
+                        </button>
+                        <button class="mode-select-btn btn-mode-hard" data-mode="hard">
+                            <span class="mode-title">むずかしい <span class="mode-best" id="best-hard">ハイスコア: 0</span></span>
+                            <span class="mode-desc">手強いブロックが多く出現</span>
+                        </button>
+                    </div>
+                    <button class="start-help-link" data-action="help">？ ルール・操作説明を見る<span class="keyboard-label"> (Hキー)</span></button>
+                </div>
+
+                <!-- 一時停止画面 -->
+                <div id="pause-screen" class="overlay-screen">
+                    <h2>PAUSE</h2>
+                    <button class="action-btn" data-action="resume">ゲームに戻る<span class="keyboard-label"> (P)</span></button>
+                    <button class="action-btn secondary" data-action="help">ルール説明を見る<span class="keyboard-label"> (H)</span></button>
+                    <button class="action-btn secondary" data-action="title">モード選択へ戻る</button>
+                </div>
+
+                <!-- ゲームオーバー画面 -->
+                <div id="gameover-screen" class="overlay-screen">
+                    <h2>GAME OVER</h2>
+                    <div id="new-record" hidden>NEW RECORD!</div>
+                    <div id="final-score">スコア: 0</div>
+                    <dl class="result-stats">
+                        <div><dt>最大コンボ</dt><dd id="result-combo">0</dd></div>
+                        <div><dt>消去ライン</dt><dd id="result-lines">0</dd></div>
+                        <div><dt>Tスピン</dt><dd id="result-spins">0</dd></div>
+                        <div><dt>宝石消去</dt><dd id="result-gems">0</dd></div>
+                    </dl>
+                    <button class="action-btn" id="restart-btn">同じモードでもう一度</button>
+                    <button class="action-btn secondary" data-action="title">モード選択へ戻る</button>
+                </div>
+            </div>
+
+            <!-- 箱の下に配置したお邪魔手ゲージ -->
+            <div class="garbage-bottom-bar" id="garbage-bar-box">
+                <div class="garbage-bottom-header">
+                    <span class="g-title">🧱 お邪魔せり上がり</span>
+                    <span class="g-count">次は <span id="garbage-preview">-</span> 行 · あと <span id="garbage-countdown">-</span> 手</span>
+                </div>
+                <div class="garbage-bar-bg">
+                    <div id="garbage-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：ネクストパネル (3つ表示) ＋ ミニ操作表 -->
+        <div class="side-column next-column">
+            <div class="panel">
+                NEXT<span class="desktop-label"> (3個)</span>
+                <canvas id="next-canvas" width="180" height="500"></canvas>
+            </div>
+            <div class="quick-keys">
+                <strong>【操作】</strong><br>
+                ←→: 移動 / ↓: 下<br>
+                Space: 一撃落下<br>
+                ↑(X)/Z: 回転<br>
+                C/Shift: ホールド<br>
+                P: 停止 / H: 説明
+            </div>
+        </div>
+
+        <div class="virtual-pad" id="virtual-pad" role="group" aria-label="バーチャルパッド">
+            <div class="pad-utility">
+                <button type="button" data-control="KeyC" aria-label="ホールド">HOLD</button>
+                <button type="button" id="pad-pause">一時停止</button>
+            </div>
+            <div class="pad-cluster pad-movement">
+                <button type="button" data-control="ArrowLeft" aria-label="左へ移動">←</button>
+                <button type="button" data-control="ArrowRight" aria-label="右へ移動">→</button>
+                <button type="button" data-control="ArrowDown" class="pad-wide" aria-label="ゆっくり落下">↓</button>
+            </div>
+            <div class="pad-cluster pad-actions">
+                <button type="button" data-control="KeyZ" aria-label="左回転">↶</button>
+                <button type="button" data-control="ArrowUp" aria-label="右回転">↷</button>
+                <button type="button" data-control="Space" class="pad-wide hard-drop-control" aria-label="一撃落下">⇊ 一撃落下</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 最初に開く＆Hキーでいつでも開けるルール・操作説明モーダル -->
+    <div class="help-modal-backdrop" id="help-modal">
+        <div class="help-modal">
+            <h3>📖 ルール・操作説明</h3>
+
+            <div class="help-section combo">
+                <h4>🔥 スコア・コンボ＆Tスピン</h4>
+                ・ブロックを置くだけで<strong>マス数分のスコア（+4点）</strong>が加算されます。<br>
+                ・ラインを消すとコンボが発生し、<strong>3手以内</strong>に次のラインを消すとコンボ継続＆倍率が上昇します。<br>
+                ・Tミノを回転させて角が3つ以上埋まった状態でラインを消すと<strong>Tスピンボーナス</strong>！
+                <br>・盤面を全消しすると<strong>+300点</strong>。
+            </div>
+
+            <div class="help-section">
+                <h4>💎 宝石ブロック</h4>
+                宝石つきの行を消すと、<strong>下の1〜2行も一緒に消去</strong>されます（下に消す行がない場合はボーナススコアが追加されます）。
+            </div>
+
+            <div class="help-section garbage">
+                <h4>🧱 お邪魔せり上がり</h4>
+                ラインを消さずに一定回数置くと、予告された1〜2行が下からせり上がります。ラインを消すとカウントが1〜2手戻ります。
+            </div>
+
+            <div class="help-section keys">
+                <h4>🎮 キーボード操作（Hキーでいつでも開閉）</h4>
+                <div class="help-grid">
+                    <div>・左右移動：<strong>← / →</strong></div>
+                    <div>・右回転：<strong>↑ / X</strong></div>
+                    <div>・下移動：<strong>↓</strong></div>
+                    <div>・左回転：<strong>Z</strong></div>
+                    <div>・一撃落下：<strong>Space</strong></div>
+                    <div>・ホールド：<strong>C / Shift</strong></div>
+                    <div>・一時停止：<strong>P</strong></div>
+                    <div>・説明開閉：<strong>H</strong></div>
+                </div>
+            </div>
+            <div class="help-section touch-help">
+                <h4>🎮 バーチャルパッド</h4>
+                左側の ← → で移動、↓ でゆっくり落下。長押しすると連続で動きます。<br>
+                右側の ↶ ↷ で回転、⇊ で一撃落下。HOLD でブロックを交換できます。
+            </div>
+
+            <button class="help-close-btn" id="close-help-btn">閉じる（ゲーム画面へ）</button>
+        </div>
+    </div>
+
+    <dialog class="help-modal settings-modal" id="settings-modal" aria-labelledby="settings-title">
+        <h3 id="settings-title">⚙ 設定</h3>
+        <div class="settings-fields">
+            <label for="move-speed">左右移動の速さ</label>
+            <select id="move-speed">
+                <option value="slow">ゆっくり</option>
+                <option value="normal">標準</option>
+                <option value="fast">高速</option>
+            </select>
+            <label for="ghost-opacity">ゴースト表示</label>
+            <select id="ghost-opacity">
+                <option value="normal">標準</option>
+                <option value="faint">薄め</option>
+                <option value="off">OFF</option>
+            </select>
+            <label for="music-volume">BGMの音量</label>
+            <input type="range" id="music-volume" min="0" max="100" value="40">
+            <label for="settings-sfx-volume">効果音の音量</label>
+            <input type="range" id="settings-sfx-volume" min="0" max="100" value="75">
+        </div>
+        <form method="dialog">
+            <button class="help-close-btn">閉じる</button>
+        </form>
+    </dialog>
+    <div id="achievement-notices" class="achievement-notices" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./main.ts"></script>
+</body>
+</html>

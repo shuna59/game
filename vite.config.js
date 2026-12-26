@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { fileURLToPath } from 'node:url';
 
 const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env;
 
@@ -12,13 +13,19 @@ function portOptions(port) {
 }
 
 export default defineConfig({
+    appType: 'mpa',
+    base: './',
     plugins: [
         viteSingleFile({ useRecommendedBuildConfig: false }),
     ],
     build: {
         modulePreload: false,
         rolldownOptions: {
-            output: { codeSplitting: false },
+            input: [
+                './index.html',
+                './games/tetris/index.html',
+                './games/typing/index.html',
+            ].map(path => fileURLToPath(new URL(path, import.meta.url))),
         },
     },
     server: portOptions(5173),

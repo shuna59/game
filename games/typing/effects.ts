@@ -1,0 +1,135 @@
+const canvas = document.querySelector('canvas')!;
+const context = canvas.getContext('2d')!;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const mascot = document.querySelector('img')!;
+const particles: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    z: number;
+    spin: number;
+    birth: number;
+}[] = [];
+function resize() {
+    const ratio = Math.min(devicePixelRatio, 2);
+    canvas.width = innerWidth * ratio;
+    canvas.height = innerHeight * ratio;
+    canvas.style.width = innerWidth + 'px';
+    canvas.style.height = innerHeight + 'px';
+    context.scale(ratio, ratio);
+}
+resize();
+window.addEventListener('resize', resize);
+const star = new Path2D();
+for (let i = 0; i < 10; i++) {
+    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+    const radius = i % 2 ? 9 : 17;
+    star.lineTo(radius * Math.cos(angle), radius * Math.sin(angle));
+}
+star.closePath();
+function draw() {
+    context.clearRect(0, 0, innerWidth, innerHeight);
+    const now = performance.now();
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        const t = (now - p.birth) / 1000;
+        if (t > 1.15) {
+            particles.splice(i, 1);
+            continue;
+        }
+        const scale = 1 / (1 - t * p.z);
+        context.save();
+        context.translate(
+            p.x + p.vx * t * scale,
+            p.y + (p.vy * t + 480 * t * t) * scale,
+        );
+        context.rotate(t * p.spin);
+        context.scale(scale, scale);
+        context.globalAlpha = Math.min(1, (1.15 - t) * 4);
+        const angle = t * p.spin * 2;
+        context.lineJoin = 'round';
+        context.lineWidth = 3;
+        for (let depth = 5; depth >= 0; depth--) {
+            context.save();
+            context.translate(depth * Math.sin(angle), 0);
+            context.scale(Math.cos(angle), 1);
+            context.fillStyle = depth ? '#ff9200' : '#ffdf29';
+            context.strokeStyle = depth ? '#ff9200' : '#fff49b';
+            context.stroke(star);
+            context.fill(star);
+            context.restore();
+        }
+        context.restore();
+    }
+    if (particles.length) requestAnimationFrame(draw);
+}
+export function burst(count: number) {
+    if (reduced.matches) return;
+    const rect = mascot.getBoundingClientRect();
+    mascot.getAnimations().forEach((animation) => animation.cancel());
+    mascot.animate(
+        [
+            { transform: 'scale(1.12,.9)' },
+            { transform: 'scale(.96,1.09)' },
+            { transform: 'none' },
+        ],
+        { duration: 210 },
+    );
+    if (!particles.length) requestAnimationFrame(draw);
+    for (let i = 0; i < count; i++) {
+        particles.push({
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height * 0.65,
+            vx: (Math.random() > 0.5 ? 1 : -1) * (100 + Math.random() * 300),
+            vy: -100 - Math.random() * 390,
+            z: Math.random() * 0.55,
+            spin: Math.random() * 12 - 6,
+            birth: performance.now(),
+        });
+    }
+}
+let audio: AudioContext | undefined;
+let reward: AudioBuffer | undefined;
+export function unlock() {
+    if (!audio) {
+        audio = new AudioContext();
+        const ctx = audio;
+        fetch(new URL('./reward.wav?inline', import.meta.url))
+            .then((r) => r.arrayBuffer())
+            .then((bytes) => ctx.decodeAudioData(bytes))
+            .then((buffer) => (reward = buffer))
+            .catch(() => {});
+    }
+    void audio.resume();
+}
+export function sound(combo: number, complete = false) {
+    if (!audio || audio.state === 'closed') return;
+    const time = audio.currentTime;
+    const gain = audio.createGain();
+    gain.connect(audio.destination);
+    if (complete && reward) {
+        const source = audio.createBufferSource();
+        source.buffer = reward;
+        source.connect(gain);
+        gain.gain.value = 0.32;
+        source.start();
+        return;
+    }
+    const tone = audio.createOscillator();
+    tone.type = combo < 0 ? 'triangle' : 'sine';
+    const pitch = combo < 0 ? 155 : 380 + Math.min(combo, 40) * 11;
+    tone.frequency.setValueAtTime(pitch, time);
+    tone.frequency.exponentialRampToValueAtTime(
+        pitch * (combo < 0 ? 0.45 : 1.9),
+        time + 0.073,
+    );
+    gain.gain.setValueAtTime(0.14, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
+    tone.connect(gain);
+    tone.start();
+    tone.stop(time + 0.15);
+}
+export function silence() {
+    void audio?.suspend();
+}

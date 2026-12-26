@@ -1,0 +1,115 @@
+@import "./base.css";
+
+.selector {
+    width: min(60rem, 100% - 2.5rem);
+    margin: clamp(3rem, 12vh, 8rem) auto;
+}
+
+h1 {
+    margin: 0 0 1.75rem;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    letter-spacing: .04em;
+}
+
+.game-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.game-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--surface);
+    text-decoration: none;
+}
+
+.game-card:hover { border-color: var(--accent); }
+
+.card-art {
+    grid-column: 1 / -1;
+    display: grid;
+    place-content: center;
+    height: 10rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.block-art {
+    --block-size: 1.55rem;
+    --block-step: 1.7rem;
+    background-color: #172239;
+    background-image: linear-gradient(#263656 1px, transparent 1px),
+        linear-gradient(90deg, #263656 1px, transparent 1px);
+    background-size: var(--block-step) var(--block-step);
+    background-position: center;
+}
+
+.block-art::before {
+    content: "";
+    width: var(--block-size);
+    height: var(--block-size);
+    border-radius: .2rem;
+    background: #83c9ff;
+    transform: translate(calc(-1 * var(--block-step)), calc(-1 * var(--block-step)));
+    box-shadow:
+        calc(-1 * var(--block-step)) 0 #83c9ff,
+        var(--block-step) 0 #83c9ff,
+        0 var(--block-step) #83c9ff,
+        calc(2 * var(--block-step)) var(--block-step) #b5a2ff,
+        calc(2 * var(--block-step)) calc(2 * var(--block-step)) #b5a2ff,
+        calc(3 * var(--block-step)) calc(2 * var(--block-step)) #b5a2ff,
+        var(--block-step) calc(2 * var(--block-step)) #b5a2ff;
+}
+
+.typing-art {
+    grid-auto-flow: column;
+    gap: .45rem;
+    background: #162b28;
+}
+
+.typing-art span {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.7rem;
+    border: 1px solid #577b6e;
+    border-radius: .4rem;
+    background: #243e38;
+    box-shadow: 0 .25rem #101d1a;
+    color: #dbf9ec;
+    font: 1.15rem var(--mono);
+}
+
+.typing-art span:first-child {
+    background: var(--accent);
+    color: #162b28;
+}
+
+.card-copy { padding: 1.25rem 0 1.4rem 1.25rem; }
+
+.card-copy h2 { margin: 0 0 .4rem; }
+
+.card-copy p {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.card-arrow {
+    padding: 0 1.25rem;
+    color: var(--accent);
+    font-size: 1.5rem;
+}
+
+@media (max-width: 42rem) {
+    .game-list { grid-template-columns: 1fr; }
+    .card-art { height: 8.5rem; }
+}

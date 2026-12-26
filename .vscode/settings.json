@@ -1,7 +1,7 @@
 {
   "remote.portsAttributes": {
     "5173": {
-      "label": "ブロックパズル",
+      "label": "ゲーム一覧",
       "onAutoForward": "notify"
     }
   }
