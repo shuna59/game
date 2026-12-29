@@ -96,7 +96,7 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
         );
         Object.assign(settings, next);
         try {
-            localStorage.setItem('apexSettings', JSON.stringify({ ...settings, trafficVersion: 1 }));
+            localStorage.setItem('apexSettings', JSON.stringify({ ...settings, level: undefined }));
         } catch {}
         highlight();
         apply(rebuild);

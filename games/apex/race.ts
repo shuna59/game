@@ -15,6 +15,7 @@ import {
     wrap,
 } from './track';
 
+import { steering } from './steering';
 import { settings, opponents } from './settings';
 
 // ゲージを32%より多くためてからドリフトを終えると加速できる。
@@ -73,7 +74,7 @@ function playerControls() {
     const throttle = touch || keys.has('ArrowUp');
     let power = throttle ? 12 : -2.9;
     if (keys.has('ArrowDown')) power = -21;
-    return { input: right - left, power, drift: keys.has('Space') };
+    return { input: clamp(right - left + steering, -1, 1), power, drift: keys.has('Space') };
 }
 
 // GOの瞬間だけ呼ぶ。上級CPにも短いダッシュを与え、発進直後から競り合えるようにする。

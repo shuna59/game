@@ -66,12 +66,16 @@
                 <strong></strong> km/h
                 <div id="bar"><div></div></div>
             </div>
+            <div id="weather"></div>
             <div id="status"></div>
             <div id="feedback"></div>
             <div id="call" aria-live="polite"></div>
             <div id="launchHint"></div>
             <div id="touch">
-                <div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div>
+                <div id="steering" aria-label="左右にドラッグしてハンドル操作">
+                    <div class="rail"><span>‹</span><b>◉</b><span>›</span></div>
+                    <small>左右にドラッグ</small>
+                </div>
                 <div><button data-key="ArrowDown">減速</button><button data-key="Space">DRIFT</button></div>
             </div>
         </section>

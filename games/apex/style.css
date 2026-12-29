@@ -570,3 +570,89 @@ main:has(#quick:not([hidden])) h1 {
         font-size: 17vh;
     }
 }
+
+/* 左手は指を置いたまま、右手は減速とドリフトを押し分ける。 */
+#steering {
+    width: min(42vw, 240px);
+    padding: 12px 0 0;
+    text-align: center;
+    touch-action: none;
+}
+.rail {
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    position: relative;
+    border-radius: 40px;
+    border: 1px solid #ffffff90;
+    background: #08182abf;
+    font: 700 30px Arial;
+    pointer-events: none;
+}
+.rail b {
+    position: absolute;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translateX(calc(-50% + var(--offset, 0px)));
+    background: #f5f9ff;
+    color: #142337;
+    line-height: 44px;
+    border-radius: 50%;
+    text-shadow: none;
+    transition: transform 0.14s ease-out;
+}
+.held .rail b {
+    transition: none;
+    background: #ff7026;
+    color: white;
+}
+#steering small {
+    font: 800 11px system-ui;
+    pointer-events: none;
+}
+#touch > div:last-child {
+    display: flex;
+    align-items: center;
+}
+#touch button[data-key='Space'] {
+    width: clamp(76px, 23vw, 122px);
+    height: clamp(76px, 10vh, 94px);
+    border: 2px solid #ffa475;
+    border-radius: 50%;
+    background: #932f0ad9;
+    font: italic 900 16px system-ui;
+}
+#touch button[data-key='Space'].active {
+    background: #ff6026;
+    box-shadow: 0 0 20px #ff6524aa;
+}
+#weather {
+    left: 4vw;
+    top: calc(13vh + clamp(54px, 7vw, 112px));
+    font: 800 14px system-ui;
+}
+@media (pointer: coarse), (max-width: 700px) {
+    #touch {
+        bottom: max(2vh, env(safe-area-inset-bottom));
+    }
+    #map,
+    #meter {
+        bottom: calc(104px + 3vh);
+    }
+    #feedback {
+        bottom: calc(146px + 5vh);
+        font-size: 18px;
+    }
+}
+@media (max-height: 500px) {
+    #weather {
+        top: calc(17vh + 54px);
+        font-size: 12px;
+    }
+    #feedback {
+        bottom: 22%;
+    }
+}

@@ -1,5 +1,6 @@
 // Three.js のシーンに光、空、海、道路、沿道の景色を配置する。
 
+import { climate, chooseClimate, makeParticles, leafColors, crownColors } from './climate';
 import { buildTraffic } from './traffic';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +8,7 @@ import { track, length, pads, halfWidth, gates } from './track';
 
 export const scene = new T.Scene();
 scene.background = new T.Color(0xffbd87);
-scene.fog = new T.FogExp2(0xffc59d, 0.008);
+const fog = (scene.fog = new T.FogExp2(0xffc59d, 0.008));
 const sun = new T.Vector3(-0.51, 0.226, 0.86).normalize();
 const light = new T.DirectionalLight(0xffd5a2, 3.3);
 light.castShadow = true;
@@ -15,7 +16,8 @@ light.shadow.mapSize.set(1024, 1024);
 Object.assign(light.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 65 });
 light.shadow.normalBias = 0.018;
 light.shadow.bias = -0.0003;
-scene.add(light, light.target, new T.HemisphereLight(0xfffaff, 0xc29d9a, 1.45));
+const ambient = new T.HemisphereLight(0xfffaff, 0xc29d9a, 1.45);
+scene.add(light, light.target, ambient);
 const fill = new T.DirectionalLight(0xb9e2ff, 1.3);
 fill.position.set(4, 6, -2);
 scene.add(fill);
@@ -44,11 +46,17 @@ noise.minFilter = T.LinearMipMapLinearFilter;
 noise.generateMipmaps = true;
 noise.needsUpdate = true;
 export const clock = { value: 0 };
+export const particles = makeParticles(clock);
+scene.add(particles);
+// スタート時に抽選した季節と時刻を、画面の表示にも返す。
+export function changeWeather() {
+    return chooseClimate(sun, light, fill, ambient, fog, course);
+}
 // 空・海・道路で共通の描画準備を行い、色の計算だけを入れ替える（/docs/shaders.md）。
 function surface(geo: T.BufferGeometry, code: string) {
     const mat = new T.ShaderMaterial({
         side: T.DoubleSide,
-        uniforms: { sun: { value: sun }, tex: { value: noise }, time: clock },
+        uniforms: { ...climate, sun: { value: sun }, tex: { value: noise }, time: clock },
         vertexShader: `
         varying vec3 pos;
         varying vec2 st;
@@ -57,7 +65,8 @@ function surface(geo: T.BufferGeometry, code: string) {
         fragmentShader: `
         varying vec3 pos;
         varying vec2 st;
-        uniform vec3 sun;
+        uniform vec3 sun,horizon,zenith;
+        uniform float hour,season;
         uniform sampler2D tex;
         uniform float time;
         float n(vec2 p){return texture2D(tex,p).r;}
@@ -79,18 +88,24 @@ export const sky = surface(
     new T.SphereGeometry(550, 48, 32),
     `
     float h=max(v.y,0.);
-    c=mix(vec3(1.,.69,.46),vec3(.11,.42,.66),smoothstep(.01,.56,h));
-    c=mix(c,vec3(.035,.16,.4),smoothstep(.55,1.,h));
+    c=mix(horizon,zenith,smoothstep(.01,.56,h));
+    c=mix(c,zenith*.5,smoothstep(.55,1.,h));
     vec2 uv=v.xz/(h+.035)*vec2(.028,.012);
-    c=mix(c,vec3(1.,.82,.69),smoothstep(.48,.72,clouds(uv))*.75);
-    c+=vec3(1.,.53,.16)*(.54*pow(glow,9.)+.63*pow(glow,190.));
+    float cloud=smoothstep(.48,.72,clouds(uv+time*.0007));
+    c=mix(c,hour==3.?vec3(.24,.25,.44):mix(horizon,vec3(1.),.45),cloud*.72);
+    if(hour==3.){
+        vec2 star=v.xz/(v.y+1.2)*370.;
+        float bright=step(.984,fract(sin(dot(floor(star),vec2(37.1,81.7)))*4731.));
+        c+=bright*(1.-smoothstep(.05,.28,length(fract(star)-.5)))*(1.-cloud);
+    }
+    c+=(hour==3.?vec3(.15,.24,.58):vec3(1.,.53,.16))*(.54*pow(glow,9.)+.63*pow(glow,190.));
     c+=smoothstep(.9987,.999,glow)*vec3(1.,1.,.85);
     float a=atan(v.x,v.z);
     for(int i=0;i<3;i++){
         float j=float(i);
         float ridge=clouds(vec2(a*.036,j*.23))*(.34-j*.06)-.07;
         ridge*=1.-.65*pow(glow,12.);
-        if(v.y<ridge)c=mix(vec3(.13,.23,.32),vec3(.95,.66,.53),.68-.23*j+glow*.12+v.y);
+        if(v.y<ridge)c=mix(zenith*.35,horizon*.89,.68-.23*j+glow*.12+v.y);
     }
 `,
 );
@@ -103,7 +118,10 @@ const sea = surface(
     float g=pow(max(dot(normalize(v.xz),normalize(sun.xz)),0.),35.);
     c=mix(vec3(.02,.3,.38),vec3(.62,.75,.8),wave*.8);
     c+=vec3(1.,.67,.27)*g*(.3+smoothstep(.68,.88,wave)*1.6);
-    c=mix(c,vec3(.46,.38,.39),smoothstep(28.,250.,dist)*.85);
+    if(season==1.)c+=vec3(0.,.13,.08);
+    if(season==3.)c=mix(c,vec3(.72,.84,.92),.44);
+    if(hour==3.)c=c*vec3(.12,.22,.44)+g*wave*.16;
+    c=mix(c,horizon*.66,smoothstep(28.,250.,dist)*.85);
 `,
 );
 sea.rotation.x = -Math.PI / 2;
@@ -209,7 +227,12 @@ export function rebuildWorld() {
     if(x>7.) c=mix(vec3(.92,.22,.105),vec3(.96,.92,.83),step(1.5,mod(st.y,3.)))*(.8+.3*grain);
     if(abs(x-6.7)<.08 || (abs(x-3.55)<.06 && mod(st.y,7.)<2.))c+=.52;
     if(st.y<1.6 && x<6.7)c=vec3(.12+.72*mod(floor(st.y/.4)+floor(st.x/.4),2.));
-    c=mix(c,vec3(1.,.74,.57),1.-exp(-dist*dist*.000058));
+    if(season==3. && x>6.2+rough)c=mix(c,vec3(.91,.95,1.),.72);
+    if(hour==3.){
+        float beam=(1.-smoothstep(8.,34.,dist))*smoothstep(.72,.98,dot(normalize(v.xz),normalize(-vec2(viewMatrix[0][2],viewMatrix[2][2]))));
+        c=c*vec3(.44,.52,.72)+beam*vec3(.23,.24,.24);
+    }
+    c=mix(c,horizon,1.-exp(-dist*dist*.000058));
 `,
     );
     // 道路に透明な面を重ねて、アスファルトの模様の上に車の影を落とす。
@@ -224,10 +247,12 @@ export function rebuildWorld() {
     for (let i = 0; i < Math.ceil(length / 3); i++) {
         const { p, right, angle, curvature } = track(i * 3);
         for (const side of [-1, 1]) {
+            // カーブの外側ほど隣の柵までが遠いので、柵も少し長くして隙間を埋める。
+            const rail = Math.max(3.95, 3.15 * (1 - curvature * side * halfWidth));
             const q = p.clone().addScaledVector(right, side * (halfWidth - 0.2));
-            add(box(0.25, 3, 3.9), 0x293144, q.x, -1.47, q.z, angle);
-            add(box(0.2, 0.23, 3.95), 0x788393, q.x, 0.53, q.z, angle);
-            add(box(0.21, 0.05, 3.96), i % 4 === 0 ? 0xff5321 : 0xffedbe, q.x, 0.67, q.z, angle);
+            add(box(0.25, 3, rail), 0x293144, q.x, -1.47, q.z, angle);
+            add(box(0.2, 0.23, rail), 0x788393, q.x, 0.53, q.z, angle);
+            add(box(0.21, 0.05, rail), i % 4 === 0 ? 0xff5321 : 0xffedbe, q.x, 0.67, q.z, angle);
             add(box(0.19, 0.73, 0.24), 0x323e51, q.x, 0.36, q.z, angle);
 
             // きついカーブでは、曲がる方向と反対側の柵に矢印を並べる。
@@ -258,14 +283,13 @@ export function rebuildWorld() {
                     const x = o.x + rand() * 4,
                         z = o.z + rand() * 4;
                     add(box(0.32, h, 0.32), 0x332b2e, x, h * 0.42, z);
-                    for (let tier = 0; tier < 3; tier++)
-                        add(
-                            pine(h, tier),
-                            [0x0c3431, 0x125048, 0x246052][tier],
-                            x,
-                            h * (0.52 + tier * 0.18),
-                            z,
-                        );
+                    // 冬の針葉樹と、花や紅葉が広がる丸い木を用意し、季節に応じて片方を表示する。
+                    for (let tier = 0; tier < 3; tier++) {
+                        add(pine(h, tier), leafColors[tier], x, h * (0.52 + tier * 0.18), z);
+                        const spread = (tier - 1) * h * 0.13;
+                        const crown = new T.DodecahedronGeometry(h * 0.21).scale(1.15, 1.03, 1);
+                        add(crown, crownColors[tier], x + spread, h * (0.69 + tier * 0.09), z - spread * 0.7);
+                    }
                 }
             }
         }
@@ -294,6 +318,8 @@ export function rebuildWorld() {
                 emissive: [0xff6814, 0x49ffff, 0xffb800, 0xb769ff].includes(color) ? color : 0,
             }),
         );
+        obj.userData.base = color;
+        if (crownColors.includes(color)) obj.visible = false;
         course.add(obj);
     }
     batches.clear();

@@ -1,13 +1,15 @@
 /// <reference types="@webgpu/types" />
 // レースの進行と画面表示を担当する。frame から advanceRace で車を動かし、draw でその結果を映す。
 
+import { centerSteering } from './steering';
+import { beep, enableSound, gateSound, updateSound } from './sound';
 import { addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
 import { setupMenu, mapRoute } from './menu';
 import { settings, options, bestKey } from './settings';
 import { length, track, clamp, rebuildTrack } from './track';
 import * as T from 'three';
-import { scene, sky, sunlight, clock, rebuildWorld } from './world';
+import { scene, sky, sunlight, clock, rebuildWorld, changeWeather, particles } from './world';
 import { buildKart } from './kart';
 import {
     launch,
@@ -99,37 +101,7 @@ function showBest() {
     ui('#best').textContent = best ? 'BEST　' + fmt(best) : '';
 }
 showMenu();
-let audio: AudioContext | undefined, motor: OscillatorNode, gain: GainNode;
 let muted = false;
-
-// 初回にエンジン音を作り、走行中は同じ音の高さを速度に合わせて変える。
-function engine() {
-    if (!audio) {
-        audio = new AudioContext();
-        motor = audio.createOscillator();
-        motor.type = 'sawtooth';
-        gain = audio.createGain();
-        gain.gain.value = 0;
-        const filter = audio.createBiquadFilter();
-        filter.frequency.value = 320;
-        motor.connect(filter).connect(gain).connect(audio.destination);
-        motor.start();
-    }
-    void audio.resume();
-}
-
-// 信号音は約0.3秒で消える。周波数 f を大きくすると高い音になる。
-function beep(f: number) {
-    if (!audio || muted) return;
-    const osc = audio.createOscillator(),
-        g = audio.createGain();
-    osc.frequency.value = f;
-    g.gain.value = 0.14;
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.32);
-    osc.connect(g).connect(audio.destination);
-    osc.start();
-    osc.stop(audio.currentTime + 0.33);
-}
 function soundLabel() {
     sound.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
 }
@@ -137,12 +109,13 @@ soundLabel();
 sound.onclick = () => {
     muted = !muted;
     soundLabel();
-    engine();
+    enableSound(muted);
     beep(660);
 };
 
 // メニューを開くときは、走行中だけ使うメーターと一時停止ボタンを隠す。
 function panel(open: boolean) {
+    centerSteering();
     for (const s of ['main', '#shade', 'footer']) ui(s).hidden = !open;
     hud.hidden = open;
     pause.hidden = open;
@@ -150,12 +123,15 @@ function panel(open: boolean) {
 
 // 再開なら途中から走る。新しいレースなら車とタイマーを戻し、3秒の合図を始める。
 function begin() {
-    engine();
+    enableSound(muted);
     if (state === 'paused') {
         state = 'run';
     } else {
         reset();
         clearMarks();
+        // 新しいレースだけ抽選する。再開時は空も木の色も変わらない。
+        ui('#weather').textContent = changeWeather();
+        clock.value = 0;
         remaining = 3;
         dashReady = false;
         elapsed = 0;
@@ -368,6 +344,7 @@ function showSignal() {
 function draw() {
     sparks.visible = state === 'run';
     const menu = state === 'menu';
+    particles.visible = !menu;
     updateTraffic(player.s, elapsed, menu);
     cars.forEach((update) => update(menu));
     const { p, right, t } = track(player.s);
@@ -437,7 +414,7 @@ function advanceRace(dt: number) {
         // 新しく拾った瞬間だけ音を出す。障害物に当たった場合は低い音にする。
         const previousHits = player.hitCount;
         step(STEP_SECONDS, elapsed);
-        if (previousHits !== player.hitCount) beep(['SLIP!', 'HIT!'].includes(player.notice) ? 140 : 740);
+        if (previousHits !== player.hitCount) gateSound(player.notice);
         tyreMarks();
         pendingSeconds -= STEP_SECONDS;
         if (player.finish) {
@@ -453,20 +430,13 @@ let prev = performance.now();
 function frame(now: number) {
     const dt = Math.min(0.15, (now - prev) / 1000);
     prev = now;
-    clock.value += dt;
+    if (state === 'count' || state === 'run') clock.value += dt;
     if (state === 'count') countdown(dt);
     if (state === 'run') {
         adjustResolution(dt);
         advanceRace(dt);
     }
-    if (audio) {
-        gain.gain.setTargetAtTime(state === 'run' && !muted ? 0.057 : 0, audio.currentTime, 0.04);
-        motor.frequency.setTargetAtTime(
-            40 + 2.7 * player.v + (player.boost ? 45 : 0),
-            audio.currentTime,
-            0.06,
-        );
-    }
+    updateSound(player, state === 'run', state === 'count');
     if (state === 'run' || state === 'count' || dirty) {
         draw();
         dirty = false;
