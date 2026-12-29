@@ -27,3 +27,16 @@
 仮に一周が 1,000 m なら、1,095 m 走った車は最初の 95 m 地点に戻っています。`wrap` は一周分を超えた距離をこのように折り返します。スタートの 10 m 手前にいる車の位置も、同じ計算で 990 m になります。
 
 順位を求めるときは周回数も大事です。[race.ts](../games/apex/race.ts) の `order` は、折り返す前の距離を比べます。
+
+## 道幅を変えたときの当たり判定
+
+[menu.ts](../games/apex/menu.ts) の `setupMenu` で「道幅」を選ぶと、まず見本の線だけが変わります。「決定」を押すと、[track.ts](../games/apex/track.ts) の `rebuildTrack` が道幅の半分を `halfWidth` に入れます。
+
+道幅が22 mなら、道の端は中央から11 mです。[race.ts](../games/apex/race.ts) の `moveKart` はカートの中心が9.3 mを超えたら跳ね返します。差の1.7 mは車体と柵のために残す分です。
+
+## シールドでバリケードを防ぐまで
+
+1. `placeGates` がアイテムと障害物の位置を決めます。[world.ts](../games/apex/world.ts) の `addGates` は同じ位置に立体を置きます。
+2. 左右キーで車を動かし、青い六角形に近づくと、`checkGates` が前後と左右の距離を調べます。同じ列を何度も拾わないように、車ごとにその列の距離を記録します。
+3. `activate` がシールドの残り時間を8秒にします。[kart.ts](../games/apex/kart.ts) では車を青い球で包み、[main.ts](../games/apex/main.ts) の `dashboard` は残り秒数を表示します。
+4. 効果が切れる前にバリケードに当たると、`activate` は速度を保ったまま残り時間を0にします。球が消え、画面に「BLOCK!」が出ます。

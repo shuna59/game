@@ -2,7 +2,7 @@
 
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { track, length, pads } from './track';
+import { track, length, pads, halfWidth, gates } from './track';
 
 export const scene = new T.Scene();
 scene.background = new T.Color(0xffbd87);
@@ -95,7 +95,7 @@ export const sky = surface(
 );
 sky.renderOrder = 4;
 const sea = surface(
-    new T.PlaneGeometry(900, 900),
+    new T.PlaneGeometry(2600, 2600),
     `
     vec2 w=pos.xz*vec2(.03,.006);
     float wave=clouds(w+time*.003)+.35*n(w*3.-time*.006);
@@ -130,32 +130,6 @@ function strip(left: number, right: number, height: number) {
     geo.computeVertexNormals();
     return geo;
 }
-surface(
-    strip(-8.5, 8.5, 0),
-    `
-    float x=abs(st.x);
-    float grain=n(pos.xz*1.18);
-    float rough=clouds(pos.xz*.019);
-    float streak=clouds(st*vec2(.06,.002));
-    float g=pow(max(dot(normalize(v.xz),normalize(sun.xz)),0.),12.);
-    c=vec3(.182,.19,.216)*(.35+rough+.55*streak)+.16*(grain-.5);
-    float wet=smoothstep(.32,.86,rough*.67+grain*.33);
-    c+=vec3(.19,.23,.27)*wet*(1.-abs(v.y));
-    c+=vec3(1.,.55,.25)*g*(.11+wet*.58+grain*.17);
-    if(x>7.) c=mix(vec3(.92,.22,.105),vec3(.96,.92,.83),step(1.5,mod(st.y,3.)))*(.8+.3*grain);
-    if(abs(x-6.7)<.08 || (abs(x-3.55)<.06 && mod(st.y,7.)<2.))c+=.52;
-    if(st.y<1.6 && x<6.7)c=vec3(.12+.72*mod(floor(st.y/.4)+floor(st.x/.4),2.));
-    c=mix(c,vec3(1.,.74,.57),1.-exp(-dist*dist*.000058));
-`,
-);
-// 道路に透明な面を重ねて、アスファルトの模様の上に車の影を落とす。
-const shadow = new T.Mesh(
-    strip(-8.5, 8.5, 0.007),
-    new T.ShadowMaterial({ opacity: 0.49, side: T.DoubleSide }),
-);
-shadow.receiveShadow = true;
-scene.add(shadow);
-
 // 円すいの頂点を少しずつずらして、木の枝先にばらつきをつける。
 function pine(h: number, tier: number) {
     const geometry = new T.ConeGeometry(h * (0.195 - tier * 0.032), h * 0.49, 11, 3, true);
@@ -176,74 +150,155 @@ function add(geo: T.BufferGeometry, color: number, x: number, y: number, z: numb
 }
 const box = (w: number, h: number, d: number) => new T.BoxGeometry(w, h, d);
 
-// 道を3 m ずつ進みながら、中央から左右に同じ距離だけ離して柵を置く。
-for (let i = 0; i < Math.ceil(length / 3); i++) {
-    const { p, right, angle, curvature } = track(i * 3);
-    for (const side of [-1, 1]) {
-        const q = p.clone().addScaledVector(right, side * 8.3);
-        add(box(0.25, 3, 3.9), 0x293144, q.x, -1.47, q.z, angle);
-        add(box(0.2, 0.23, 3.95), 0x788393, q.x, 0.53, q.z, angle);
-        add(box(0.21, 0.05, 3.96), i % 4 === 0 ? 0xff5321 : 0xffedbe, q.x, 0.67, q.z, angle);
-        add(box(0.19, 0.73, 0.24), 0x323e51, q.x, 0.36, q.z, angle);
+const course = new T.Group();
+scene.add(course);
 
-        // きついカーブでは、曲がる方向と反対側の柵に矢印を並べる。
-        if (i % 4 === 0 && curvature * side < -0.016) {
-            add(box(0.13, 1.6, 2.4), 0x101925, q.x, 1.55, q.z, angle);
-            for (const dir of [-1, 1]) {
-                add(
-                    box(0.16, 0.21, 1).rotateX(dir * 0.66),
-                    0xff6814,
-                    q.x - side * right.x * 0.08,
-                    1.55 + 0.29 * dir,
-                    q.z - side * right.z * 0.08,
-                    angle,
-                );
+// 配置は /docs/track.md の道の座標を使う。バリケードは縞模様、オイルは平たい黒い水たまり。
+function addGates() {
+    for (const gate of gates) {
+        const { p, right, angle } = track(gate.s);
+        p.addScaledVector(right, gate.x);
+        if (gate.kind === 'barrier') {
+            add(box(3.1, 1.1, 0.74), 0x282835, p.x, 0.55, p.z, angle);
+            for (let i = -2; i <= 2; i++) {
+                const stripe = p.clone().addScaledVector(right, i * 0.6);
+                add(box(0.31, 0.87, 0.8).rotateZ(-0.31), 0xff6814, stripe.x, 0.58, stripe.z, angle);
             }
-        }
-        if (i % 10 === 3) {
-            add(box(0.075, 4, 0.075), 0x142137, q.x, 2, q.z, angle);
-            add(box(0.09, 2.7, 0.84), i % 3 ? 0xff4911 : 0x08304c, q.x, 2.68, q.z, angle);
-            for (let j = 0; j < 3; j++)
-                add(box(0.115, 0.12, 0.65).rotateX(0.42), 0xfff4dc, q.x, 2.16 + j * 0.26, q.z, angle);
-        }
-        if (side === 1 || (i > 45 && i < 105)) {
-            const o = p.clone().addScaledVector(right, side * (16 + rand() * 11));
-            add(new T.DodecahedronGeometry(5 + rand() * 3, 0).scale(1, 1.2, 1), 0x4b5155, o.x, -3, o.z);
-            for (let j = 0; j < 2; j++) {
-                const h = 4 + rand() * 12;
-                const x = o.x + rand() * 4,
-                    z = o.z + rand() * 4;
-                add(box(0.32, h, 0.32), 0x332b2e, x, h * 0.42, z);
-                for (let tier = 0; tier < 3; tier++)
-                    add(pine(h, tier), [0x0c3431, 0x125048, 0x246052][tier], x, h * (0.52 + tier * 0.18), z);
+        } else if (gate.kind === 'oil') {
+            add(new T.CylinderGeometry(1.7, 1.7, 0.03, 24), 0x080512, p.x, 0.03, p.z);
+            add(new T.TorusGeometry(1.27, 0.04, 5, 28).rotateX(Math.PI / 2), 0xb769ff, p.x, 0.064, p.z);
+        } else {
+            // 青い六角形はシールド、金色の二重矢印はターボ。色と形の両方で見分けられる。
+            const shield = gate.kind === 'shield';
+            const color = shield ? 0x49ffff : 0xffb800;
+            add(new T.TorusGeometry(0.9, 0.07, 8, 32).rotateX(Math.PI / 2), color, p.x, 0.1, p.z);
+            if (shield) {
+                add(new T.TorusGeometry(0.75, 0.12, 8, 6).rotateZ(Math.PI / 6), color, p.x, 1.35, p.z, angle);
+                add(new T.OctahedronGeometry(0.42), color, p.x, 1.35, p.z, angle);
+            } else {
+                for (const side of [-1, 1]) {
+                    const wing = p.clone().addScaledVector(right, side * 0.32);
+                    for (const y of [1, 1.6])
+                        add(box(0.95, 0.22, 0.22).rotateZ(-side * 0.65), color, wing.x, y, wing.z, angle);
+                }
             }
         }
     }
 }
 
-// 走行判定と同じ位置に青い板を置き、その上に進行方向を示す矢印を描く。
-for (const [s, x] of pads) {
-    const { p, right, angle } = track(s);
-    p.addScaledVector(right, x);
-    add(box(3.9, 0.03, 6), 0x006aa4, p.x, 0.02, p.z, angle);
-    for (let j = -1; j <= 1; j++)
-        for (const side of [-1, 1]) {
-            const pt = new T.Vector3(side * 0.85, 0, j * 1.7)
-                .applyAxisAngle(new T.Vector3(0, 1, 0), angle)
-                .add(p);
-            add(box(2, 0.045, 0.42), 0x49ffff, pt.x, 0.05, pt.z, angle - side * 0.52);
+// 設定を変えたら、前の道路と景色のために使っていたグラフィックス用メモリを返す。
+export function rebuildWorld() {
+    for (const mesh of course.children) {
+        if (mesh instanceof T.Mesh) {
+            mesh.geometry.dispose();
+            mesh.material.dispose();
         }
-}
-for (const [color, list] of batches) {
-    const geo = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
-    const obj = new T.Mesh(
-        geo,
-        new T.MeshStandardMaterial({
-            color,
-            flatShading: true,
-            emissive: [0xff6814, 0x49ffff].includes(color) ? color : 0,
-        }),
+    }
+    course.clear();
+    seed = 139;
+    addGates();
+    const road = surface(
+        strip(-halfWidth, halfWidth, 0),
+        `
+    float x=abs(st.x)*8.5/${halfWidth.toFixed(1)};
+    float grain=n(pos.xz*1.18);
+    float rough=clouds(pos.xz*.019);
+    float streak=clouds(st*vec2(.06,.002));
+    float g=pow(max(dot(normalize(v.xz),normalize(sun.xz)),0.),12.);
+    c=vec3(.182,.19,.216)*(.35+rough+.55*streak)+.16*(grain-.5);
+    float wet=smoothstep(.32,.86,rough*.67+grain*.33);
+    c+=vec3(.19,.23,.27)*wet*(1.-abs(v.y));
+    c+=vec3(1.,.55,.25)*g*(.11+wet*.58+grain*.17);
+    if(x>7.) c=mix(vec3(.92,.22,.105),vec3(.96,.92,.83),step(1.5,mod(st.y,3.)))*(.8+.3*grain);
+    if(abs(x-6.7)<.08 || (abs(x-3.55)<.06 && mod(st.y,7.)<2.))c+=.52;
+    if(st.y<1.6 && x<6.7)c=vec3(.12+.72*mod(floor(st.y/.4)+floor(st.x/.4),2.));
+    c=mix(c,vec3(1.,.74,.57),1.-exp(-dist*dist*.000058));
+`,
     );
-    scene.add(obj);
+    // 道路に透明な面を重ねて、アスファルトの模様の上に車の影を落とす。
+    const shadow = new T.Mesh(
+        strip(-halfWidth, halfWidth, 0.007),
+        new T.ShadowMaterial({ opacity: 0.49, side: T.DoubleSide }),
+    );
+    shadow.receiveShadow = true;
+    course.add(road, shadow);
+
+    // 道を3 m ずつ進みながら、中央から左右に同じ距離だけ離して柵を置く。
+    for (let i = 0; i < Math.ceil(length / 3); i++) {
+        const { p, right, angle, curvature } = track(i * 3);
+        for (const side of [-1, 1]) {
+            const q = p.clone().addScaledVector(right, side * (halfWidth - 0.2));
+            add(box(0.25, 3, 3.9), 0x293144, q.x, -1.47, q.z, angle);
+            add(box(0.2, 0.23, 3.95), 0x788393, q.x, 0.53, q.z, angle);
+            add(box(0.21, 0.05, 3.96), i % 4 === 0 ? 0xff5321 : 0xffedbe, q.x, 0.67, q.z, angle);
+            add(box(0.19, 0.73, 0.24), 0x323e51, q.x, 0.36, q.z, angle);
+
+            // きついカーブでは、曲がる方向と反対側の柵に矢印を並べる。
+            if (i % 4 === 0 && curvature * side < -0.016) {
+                add(box(0.13, 1.6, 2.4), 0x101925, q.x, 1.55, q.z, angle);
+                for (const dir of [-1, 1]) {
+                    add(
+                        box(0.16, 0.21, 1).rotateX(dir * 0.66),
+                        0xff6814,
+                        q.x - side * right.x * 0.08,
+                        1.55 + 0.29 * dir,
+                        q.z - side * right.z * 0.08,
+                        angle,
+                    );
+                }
+            }
+            if (i % 10 === 3) {
+                add(box(0.075, 4, 0.075), 0x142137, q.x, 2, q.z, angle);
+                add(box(0.09, 2.7, 0.84), i % 3 ? 0xff4911 : 0x08304c, q.x, 2.68, q.z, angle);
+                for (let j = 0; j < 3; j++)
+                    add(box(0.115, 0.12, 0.65).rotateX(0.42), 0xfff4dc, q.x, 2.16 + j * 0.26, q.z, angle);
+            }
+            if (i % 2 === 0 && (side === 1 || (i > 45 && i < 105))) {
+                const o = p.clone().addScaledVector(right, side * (halfWidth + 10 + rand() * 9));
+                add(new T.DodecahedronGeometry(5 + rand() * 3, 0).scale(1, 1.2, 1), 0x4b5155, o.x, -3, o.z);
+                for (let j = 0; j < 2; j++) {
+                    const h = 4 + rand() * 12;
+                    const x = o.x + rand() * 4,
+                        z = o.z + rand() * 4;
+                    add(box(0.32, h, 0.32), 0x332b2e, x, h * 0.42, z);
+                    for (let tier = 0; tier < 3; tier++)
+                        add(
+                            pine(h, tier),
+                            [0x0c3431, 0x125048, 0x246052][tier],
+                            x,
+                            h * (0.52 + tier * 0.18),
+                            z,
+                        );
+                }
+            }
+        }
+    }
+
+    // 走行判定と同じ位置に青い板を置き、その上に進行方向を示す矢印を描く。
+    for (const [s, x] of pads) {
+        const { p, right, angle } = track(s);
+        p.addScaledVector(right, x);
+        add(box(3.9, 0.03, 6), 0x006aa4, p.x, 0.02, p.z, angle);
+        for (let j = -1; j <= 1; j++)
+            for (const side of [-1, 1]) {
+                const pt = new T.Vector3(side * 0.85, 0, j * 1.7)
+                    .applyAxisAngle(new T.Vector3(0, 1, 0), angle)
+                    .add(p);
+                add(box(2, 0.045, 0.42), 0x49ffff, pt.x, 0.05, pt.z, angle - side * 0.52);
+            }
+    }
+    for (const [color, list] of batches) {
+        const geo = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+        const obj = new T.Mesh(
+            geo,
+            new T.MeshStandardMaterial({
+                color,
+                flatShading: true,
+                emissive: [0xff6814, 0x49ffff, 0xffb800, 0xb769ff].includes(color) ? color : 0,
+            }),
+        );
+        course.add(obj);
+    }
+    batches.clear();
 }
-batches.clear();
+rebuildWorld();

@@ -21,8 +21,29 @@
             <h1>APEX<br /><em>RUSH</em></h1>
             <p id="info">サンセット・コーブ　 /　 3周　 /　 6台</p>
             <button id="start"><span>レース開始</span><b>❯❯</b></button>
+            <button id="setup">レース設定</button>
             <div id="best"></div>
         </main>
+        <dialog aria-labelledby="settings-title">
+            <form>
+                <div class="heading">
+                    <h2 id="settings-title"><i></i> レース設定</h2>
+                    <button type="button" aria-label="キャンセル">×</button>
+                </div>
+                <div class="setup-grid">
+                    <div class="preview">
+                        <canvas width="380" height="300"></canvas>
+                        <output></output>
+                    </div>
+                    <div class="fields"></div>
+                </div>
+                <div class="legend">
+                    <span>金の矢印で2.4秒加速。青い六角形は8秒間に1回、障害物を防ぎます。</span>
+                    <span>縞のバリケードで減速。紫のオイルで後輪が滑ります。</span>
+                </div>
+                <button type="submit">決定　❯</button>
+            </form>
+        </dialog>
         <footer>
             <span><kbd>↑</kbd> 加速</span><span><kbd>↓</kbd> ブレーキ</span
             ><span><kbd>←</kbd><kbd>→</kbd> ステアリング</span
@@ -37,6 +58,7 @@
                 <strong></strong> km/h
                 <div id="bar"><div></div></div>
             </div>
+            <div id="status"></div>
             <div id="feedback"></div>
             <div id="call"></div>
             <div id="touch">

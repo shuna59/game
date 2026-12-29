@@ -5,9 +5,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene } from './world';
 import { track, wrap, length } from './track';
-import { player, type Kart } from './race';
+import { player, racers, type Kart } from './race';
 
-const paint = [0xff4907, 0x06cbbc, 0x8352ee, 0xffc500, 0x3c87ff, 0xec346d];
+const paint = [
+    0xff4907, 0x06cbbc, 0x8352ee, 0xffc500, 0x3c87ff, 0xec346d, 0x93cd26, 0xf0ede7, 0x124582, 0x993f28,
+    0xc03bea, 0x13b5dc,
+];
 const fur = [0xf17121, 0x97adb9, 0x333445, 0xe7a96a, 0xe4e6ed, 0xad7045];
 const black = 0x10131a,
     steel = 0x667481,
@@ -73,7 +76,7 @@ export function buildKart(k: Kart) {
     model.add(body);
     body.add(head);
     const color = paint[k.id],
-        coat = fur[k.id];
+        coat = fur[k.id % fur.length];
 
     // これから作る部品の取り付け先を parent で切り替える。最初は車体から作る。
     let parent = body;
@@ -99,7 +102,7 @@ export function buildKart(k: Kart) {
     block(black, 0, 0.53, -1.561, 0.7, 0.16, 0.02);
     block(color, 0, 0.72, -0.94, 0.92, 0.45, 1.17, 0.17).rotation.x = -0.33;
     block(black, 0, 0.939, -0.98, 0.53, 0.025, 0.76, 0.01).rotation.x = -0.33;
-    const number = new T.Mesh(new T.PlaneGeometry(0.51, 0.32), decal('0' + ((7 + k.id) % 10)));
+    const number = new T.Mesh(new T.PlaneGeometry(0.51, 0.32), decal(String(7 + k.id).padStart(2, '0')));
     number.rotation.order = 'YXZ';
     number.rotation.y = Math.PI;
     number.rotation.x = -1.24;
@@ -199,11 +202,23 @@ export function buildKart(k: Kart) {
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.016;
     model.add(blob);
+    // シールドの残り時間がある車だけ、青い透明な球で包む。
+    const bubble = new T.Mesh(
+        new T.SphereGeometry(1.95, 24, 16),
+        new T.MeshBasicMaterial({
+            color: 0x33ddff,
+            transparent: true,
+            opacity: 0.19,
+            depthWrite: false,
+        }),
+    );
+    bubble.position.y = 0.95;
+    model.add(bubble);
     // 部品は最初に一度だけ作る。ここからは毎フレーム、位置や向きだけを更新する。
     return (menu: boolean) => {
         const { p, right, angle } = track(k.s);
         const gap = wrap(k.s - player.s + length / 2) - length / 2;
-        model.visible = !k.id || (!menu && gap > -2.3 && gap < 155);
+        model.visible = !k.id || (!menu && k.id < racers.length && gap > -2.3 && gap < 155);
         if (!model.visible) return;
         model.position.copy(p).addScaledVector(right, k.x);
         model.rotation.y = angle - k.yaw;
@@ -219,6 +234,7 @@ export function buildKart(k: Kart) {
             w.rotation.x = -k.spin;
             w.rotation.y = i % 2 ? 0 : -k.steer * 0.35;
         });
+        bubble.visible = k.shield > 0;
         flame.visible = k.boost > 0;
         flame.position.z = k.boost ? 0.1 * Math.sin(k.spin * 3) : 0;
     };

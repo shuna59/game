@@ -1,15 +1,17 @@
 // 全車の走りを計算する。step が1回分の時間を進め、drive が1台ずつ操作を動きに変える。
 
-import { clamp, length, pads, track, wrap } from './track';
+import { clamp, length, pads, gates, halfWidth, type Kind, track, wrap } from './track';
+
+import { settings, opponents } from './settings';
 
 // ゲージを32%より多くためてからドリフトを終えると加速できる。
 export const BOOST_THRESHOLD = 0.32;
 export const LAP_COUNT = 3;
 
-// 2台ずつ並べて、プレイヤー（0番）を最後列に置く。
-export const racers = Array.from({ length: 6 }, (_, id) => ({
+// 最大台数の車を用意し、出場する車だけ racers に入れる。
+export const fleet = Array.from({ length: 12 }, (_, id) => ({
     id,
-    s: -Math.floor((5 - id) / 2) * 5,
+    s: 0,
     x: id % 2 ? 2 : -2,
     v: 0, // 前に進む速さ（m/秒）
     lateral: 0,
@@ -22,16 +24,29 @@ export const racers = Array.from({ length: 6 }, (_, id) => ({
     accel: 0,
     roll: 0,
     lastPad: -1,
+    shield: 0,
+    slip: 0,
+    lastGate: -1,
+    notice: '',
+    noticeTime: 0,
     finish: 0,
     spin: 0,
 }));
+export const racers = fleet.slice();
 export type Kart = (typeof racers)[number];
 export const player = racers[0];
 const initial = structuredClone(racers);
 export function reset() {
     // 描画側が同じカートを参照し続けられるように、各車の値を元に戻す。
-    racers.forEach((r, i) => Object.assign(r, initial[i]));
+    const count = opponents[settings.opponents] + 1;
+    racers.splice(0, racers.length, ...fleet.slice(0, count));
+    // 2台ずつ並べ、台数が奇数のときは最後尾の自分だけ1台にする。
+    racers.forEach((r, i) => {
+        const row = Math.floor((count - 1 - i) / 2);
+        Object.assign(r, initial[i], { s: -row * 5 });
+    });
 }
+reset();
 export const order = () => [...racers].sort((a, b) => b.s - a.s);
 export const keys = new Set<string>();
 export const touch = matchMedia('(pointer:coarse),(max-width:700px)').matches;
@@ -46,15 +61,71 @@ function playerControls() {
     return { input: right - left, power, drift: keys.has('Space') };
 }
 
+// 上級ほど遠くから障害物を見つけ、空いた側に寄せる。初級は直前まで気づかない。
 function computerControls(k: Kart) {
-    // それぞれの車が少しずつ違う場所をねらい、横滑りや車体の傾きを補正する。
-    const aim = 2.8 * Math.sin(k.s * 0.028 + 2 * k.id);
+    const level = settings.level;
+    const position = wrap(k.s);
+    let aim = halfWidth * 0.37 * Math.sin(k.s * 0.028 + 2 * k.id);
+    for (const gate of gates) {
+        const ahead = gate.s - position;
+        if (ahead < 0 || ahead > [8, 25, 43][level]) continue;
+        if (gate.kind === 'oil' || gate.kind === 'barrier') {
+            const side = gate.x === 0 ? (k.id % 2 ? 1 : -1) : -Math.sign(gate.x);
+            aim = side * halfWidth * 0.48;
+        } else if (level === 2 && Math.abs(gate.x - k.x) < 3) aim = gate.x;
+    }
     const input = clamp((aim - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
-    // 15m先のカーブがきついほど、手前から目標速度を下げる。
+
+    // 15 m先の曲がり具合で減速する。上級はカーブでも速度を保ち、立ち上がりも速い。
     const bend = track(k.s + 15).curvature;
-    const target = clamp(Math.sqrt(19 / (Math.abs(bend) + 0.001)), 21, 29 + k.id * 0.85);
-    const power = clamp((target - k.v) * 3, -13, 10.8);
+    const topSpeed = [24, 31, 36][level] + (k.id % 4) * 0.48;
+    const target = clamp(
+        Math.sqrt([12, 19, 28][level] / (Math.abs(bend) + 0.001)),
+        [16, 21, 25][level],
+        topSpeed,
+    );
+    const power = clamp((target - k.v) * 3, -13, [8, 10.8, 13][level]);
     return { input, power, drift: false };
+}
+
+// アイテムは取った瞬間に発動する。シールドは8秒以内に当たった障害物を1回だけ防ぐ。
+function activate(k: Kart, kind: Kind) {
+    k.noticeTime = 1;
+    if (kind === 'turbo') {
+        k.boost = 2.4;
+        k.notice = 'TURBO';
+    } else if (kind === 'shield') {
+        k.shield = 8;
+        k.notice = 'SHIELD';
+    } else if (k.shield > 0) {
+        k.shield = 0;
+        k.notice = 'BLOCK!';
+    } else if (kind === 'oil') {
+        k.slip = 1.2;
+        k.lateral = k.x > 0 ? -5 : 5;
+        k.notice = 'SLIP!';
+    } else {
+        k.v *= 0.45;
+        k.boost = 0;
+        k.notice = 'HIT!';
+    }
+}
+
+// 各車が同じ場所で効果を受け続けないよう、最後に通った列を周回込みの距離で覚える。
+function checkGates(k: Kart, dt: number) {
+    k.shield = Math.max(0, k.shield - dt);
+    k.slip = Math.max(0, k.slip - dt);
+    k.noticeTime = Math.max(0, k.noticeTime - dt);
+    const lap = Math.floor(k.s / length);
+    for (const gate of gates) {
+        const distance = lap * length + gate.s;
+        if (Math.abs(k.s - distance) > 2 || k.lastGate === distance) continue;
+        const radius = gate.kind === 'oil' || gate.kind === 'barrier' ? 2.55 : 1.85;
+        if (Math.abs(k.x - gate.x) < radius) {
+            k.lastGate = distance;
+            activate(k, gate.kind);
+        }
+    }
 }
 
 function updateBoost(k: Kart, dt: number) {
@@ -62,14 +133,14 @@ function updateBoost(k: Kart, dt: number) {
     if (k.drift) {
         k.charge = Math.min(1, k.charge + dt * Math.abs(k.steer) * 0.95);
     } else if (k.charge) {
-        if (k.charge > BOOST_THRESHOLD) k.boost = 0.45 + k.charge * 1.1;
+        if (k.charge > BOOST_THRESHOLD) k.boost = Math.max(k.boost, 0.45 + k.charge * 1.1);
         k.charge = 0;
     }
 
     // 同じパネルの上にいる間、毎回ブースト時間が戻るのを防ぐ。
     pads.forEach(([s, x], i) => {
         if (Math.abs(wrap(k.s) - s) < 3 && Math.abs(k.x - x) < 1.95 && k.lastPad !== i) {
-            k.boost = 1.15;
+            k.boost = Math.max(k.boost, 1.15);
             k.lastPad = i;
         }
     });
@@ -94,7 +165,8 @@ function updateSteering(k: Kart, curvature: number, dt: number) {
     const rearSlip = -Math.atan2(k.lateral - 0.8 * k.omega, speed);
     const front = 17 * Math.tanh(frontSlip * 8);
     // ドリフト中は後輪の力を弱め、車体の後ろを滑りやすくする。
-    const rear = (k.drift ? 8 : 17) * Math.tanh(rearSlip * 8);
+    // オイルを踏んだ後の1.2秒は、後輪がドリフト中よりも滑りやすくなる。
+    const rear = (k.slip > 0 ? 4 : k.drift ? 8 : 17) * Math.tanh(rearSlip * 8);
 
     // 止まりかけたときにその場で回り続けないよう、秒速5 m 未満では回転と横滑りを弱める。
     const grip = Math.min(1, k.v / 5);
@@ -114,9 +186,10 @@ function moveKart(k: Kart, curvature: number, dt: number) {
     // 進んだ距離をタイヤの半径で割ると、車輪を回す角度がラジアンで求まる。
     k.spin += (k.v * dt) / 0.37;
     // コースの端に当たったら減速し、道の内側へ跳ね返す。
-    if (Math.abs(k.x) > 6.8) {
+    const limit = halfWidth - 1.7; // 車体の半幅と柵の厚みを残す。
+    if (Math.abs(k.x) > limit) {
         const side = Math.sign(k.x);
-        k.x = side * 6.79;
+        k.x = side * (limit - 0.01);
         k.v *= 0.76;
         k.boost = 0;
         k.charge = 0;
@@ -135,6 +208,7 @@ function drive(k: Kart, dt: number) {
     // スペースを押していても、秒速11 m を超えるまではドリフトに入らない。
     k.drift = controls.drift && k.v > 11;
     updateBoost(k, dt);
+    checkGates(k, dt);
     updateSpeed(k, controls.power, dt);
     updateSteering(k, curvature, dt);
     moveKart(k, curvature, dt);

@@ -2,11 +2,13 @@
 // レースの進行と画面表示を担当する。frame から advanceRace で車を動かし、draw でその結果を映す。
 
 import { addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
-import { length, track, clamp } from './track';
+import { setupMenu, mapRoute } from './menu';
+import { settings, options, bestKey } from './settings';
+import { length, track, clamp, rebuildTrack } from './track';
 import * as T from 'three';
-import { scene, sky, sunlight, clock } from './world';
+import { scene, sky, sunlight, clock, rebuildWorld } from './world';
 import { buildKart } from './kart';
-import { racers, keys, order, reset, player, step, touch, BOOST_THRESHOLD, LAP_COUNT } from './race';
+import { fleet, racers, keys, order, reset, player, step, touch, BOOST_THRESHOLD, LAP_COUNT } from './race';
 
 const ui = (s: string) => document.querySelector<HTMLElement>(s)!;
 const canvas = ui('#view') as HTMLCanvasElement;
@@ -45,7 +47,7 @@ const probe = new T.CubeCamera(0.1, 700, cube);
 probe.position.set(0, 1, 0);
 probe.update(renderer, scene);
 scene.environment = cube.texture;
-const cars = racers.map(buildKart);
+const cars = fleet.map(buildKart);
 addEffects();
 
 const hud = ui('section'),
@@ -65,14 +67,25 @@ const fmt = (s: number) =>
     ':' +
     ((Math.round(s * 100) % 6000) / 100).toFixed(2).padStart(5, '0');
 let best = 0;
-try {
-    best = Number(localStorage.apexBest) || 0;
-} catch {}
+// 変更後の条件に合う自己ベストだけを表示する。
+function showMenu() {
+    ui('#setup').textContent = 'レース設定';
+    best = 0;
+    try {
+        best = Number(localStorage.getItem(bestKey())) || 0;
+    } catch {}
+    showBest();
+    title.innerHTML = 'APEX<br><em>RUSH</em>';
+    ui('#start span').textContent = 'レース開始';
+    const name = options.course[settings.course];
+    info.textContent =
+        name + '  /  ' + LAP_COUNT + '周  /  ' + racers.length + '台  /  ' + options.level[settings.level];
+    if (touch) info.append(document.createElement('br'), '自動加速・DRIFT を離して加速');
+}
 function showBest() {
     ui('#best').textContent = best ? 'BEST　' + fmt(best) : '';
 }
-showBest();
-if (touch) info.innerText = '3周 / 6台　自動加速・DRIFT を離して加速';
+showMenu();
 let audio: AudioContext | undefined, motor: OscillatorNode, gain: GainNode;
 let muted = false;
 
@@ -152,6 +165,7 @@ function stop() {
     title.innerHTML = 'PIT<br><em>STOP</em>';
     info.textContent = '一時停止中';
     ui('#start span').textContent = 'レース再開';
+    ui('#setup').textContent = '設定を変えてやり直す';
 }
 pause.onclick = stop;
 
@@ -165,14 +179,15 @@ function finish() {
     if (!best || elapsed < best) {
         best = elapsed;
         try {
-            localStorage.apexBest = best;
+            localStorage.setItem(bestKey(), String(best));
         } catch {}
         showBest();
     }
     const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
-    title.innerHTML = rank + '<em> / 6</em>';
+    title.innerHTML = rank + '<em> / ' + racers.length + '</em>';
     info.textContent = 'FINISH　' + fmt(elapsed);
     ui('#start span').textContent = 'もう一度';
+    ui('#setup').textContent = 'レース設定';
 }
 
 // WASD と矢印キーを同じ操作として扱い、押している間だけ keys に残す。
@@ -183,6 +198,9 @@ const codes: Record<string, string> = {
     KeyS: 'ArrowDown',
 };
 addEventListener('keydown', (e) => {
+    // 設定を選んでいる間は矢印や決定キーをブラウザの通常の操作に使う。
+    if (document.querySelector('dialog')!.open) return;
+    if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
     if (e.code === 'Escape' && !e.repeat) {
         if (state === 'paused') begin();
         else stop();
@@ -217,16 +235,30 @@ document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => {
     b.oncontextmenu = (e) => e.preventDefault();
 });
 
-// 道の形は変わらないので、ミニマップの線は初めに一度だけ作っておく。
+// コースを選び直すときだけ、現在の道に合う縮尺でミニマップを作る。
 const map = (ui('#map') as HTMLCanvasElement).getContext('2d')!;
-const line = new Path2D();
-for (let i = 0; i <= 300; i++) {
-    const { p } = track((i * length) / 300);
-    line.lineTo(80 + p.x * 0.8, 150 + p.z * 0.8);
+function buildMap() {
+    const points = Array.from({ length: 301 }, (_, i) => track((i * length) / 300).p);
+    return mapRoute(points, 360, 300);
 }
+let route = buildMap();
+
+// 設定の決定から、道、景色、出場車、地図の順に作り直してスタート前に戻る。
+setupMenu(() => {
+    rebuildTrack();
+    rebuildWorld();
+    reset();
+    clearMarks();
+    route = buildMap();
+    state = 'menu';
+    dirty = true;
+    keys.clear();
+    showMenu();
+});
 
 // 加速中は BOOST を優先し、十分にためたらキーを離す合図を出す。
 function drivingMessage() {
+    if (player.noticeTime > 0) return player.notice;
     if (player.boost > 0) return 'BOOST';
     if (player.charge > BOOST_THRESHOLD) return 'RELEASE!';
     if (player.drift) return 'DRIFT';
@@ -236,6 +268,7 @@ function drivingMessage() {
 function dashboard() {
     ui('#feedback').textContent = drivingMessage();
     ui('#feedback').style.color = player.charge > BOOST_THRESHOLD ? '#ffb322' : '#72faff';
+    ui('#status').textContent = player.shield > 0 ? '◆ SHIELD ' + player.shield.toFixed(1) + ' s' : '';
     drawMap();
     updateMeters();
 }
@@ -244,15 +277,16 @@ function drawMap() {
     map.clearRect(0, 0, 360, 300);
     map.strokeStyle = '#091832ba';
     map.lineWidth = 19;
-    map.stroke(line);
+    map.stroke(route.line);
     map.strokeStyle = '#fffd';
     map.lineWidth = 7;
-    map.stroke(line);
+    map.stroke(route.line);
     // 0番の自分を最後に描くと、他の車と重なっても見失いにくい。
     for (const r of [...racers].reverse()) {
         const { p } = track(r.s);
         map.beginPath();
-        map.arc(80 + p.x * 0.8, 150 + p.z * 0.8, r.id ? 7 : 12, 0, 7);
+        const { x, y } = route.project(p);
+        map.arc(x, y, r.id ? 7 : 12, 0, 7);
         map.fillStyle = r.id ? '#132443' : '#ff581c';
         map.fill();
         map.lineWidth = 3;
@@ -261,15 +295,14 @@ function drawMap() {
 }
 
 function updateMeters() {
-    ui('#rank').innerHTML = '<strong>' + (order().indexOf(player) + 1) + '</strong>/ 6';
+    ui('#rank').innerHTML = '<strong>' + (order().indexOf(player) + 1) + '</strong>/ ' + racers.length;
     ui('#lap').innerText =
         'LAP　' + clamp(1 + Math.floor(player.s / length), 1, LAP_COUNT) + ' / ' + LAP_COUNT;
     ui('#time').innerText = fmt(elapsed);
     ui('#meter strong').innerText = String(Math.round(player.v * 3.6));
     ui('#bar div').style.width = 100 * (player.boost ? Math.min(1, player.boost) : player.charge) + '%';
     ui('#bar div').style.background = player.charge > BOOST_THRESHOLD ? '#ff8228' : 'cyan';
-    ui('#call').textContent =
-        state === 'count' ? String(Math.ceil(remaining)) : elapsed < 0.65 ? 'GO!' : '';
+    ui('#call').textContent = state === 'count' ? String(Math.ceil(remaining)) : elapsed < 0.65 ? 'GO!' : '';
 }
 
 // 各車を現在地に置き、メニューでは前方から、レース中は後方から映す。
@@ -340,7 +373,10 @@ function advanceRace(dt: number) {
     pendingSeconds += dt;
     while (pendingSeconds >= STEP_SECONDS) {
         elapsed += STEP_SECONDS;
+        // 新しく拾った瞬間だけ音を出す。障害物に当たった場合は低い音にする。
+        const previousGate = player.lastGate;
         step(STEP_SECONDS, elapsed);
+        if (previousGate !== player.lastGate) beep(['SLIP!', 'HIT!'].includes(player.notice) ? 140 : 740);
         tyreMarks();
         pendingSeconds -= STEP_SECONDS;
         if (player.finish) {
