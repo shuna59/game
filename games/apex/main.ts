@@ -2,13 +2,26 @@
 // レースの進行と画面表示を担当する。frame から advanceRace で車を動かし、draw でその結果を映す。
 
 import { addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
+import { updateTraffic } from './traffic';
 import { setupMenu, mapRoute } from './menu';
 import { settings, options, bestKey } from './settings';
 import { length, track, clamp, rebuildTrack } from './track';
 import * as T from 'three';
 import { scene, sky, sunlight, clock, rebuildWorld } from './world';
 import { buildKart } from './kart';
-import { fleet, racers, keys, order, reset, player, step, touch, BOOST_THRESHOLD, LAP_COUNT } from './race';
+import {
+    launch,
+    fleet,
+    racers,
+    keys,
+    order,
+    reset,
+    player,
+    step,
+    touch,
+    BOOST_THRESHOLD,
+    LAP_COUNT,
+} from './race';
 
 const ui = (s: string) => document.querySelector<HTMLElement>(s)!;
 const canvas = ui('#view') as HTMLCanvasElement;
@@ -69,7 +82,7 @@ const fmt = (s: number) =>
 let best = 0;
 // 変更後の条件に合う自己ベストだけを表示する。
 function showMenu() {
-    ui('#setup').textContent = 'レース設定';
+    ui('#setup').textContent = '詳細設定';
     best = 0;
     try {
         best = Number(localStorage.getItem(bestKey())) || 0;
@@ -77,10 +90,10 @@ function showMenu() {
     showBest();
     title.innerHTML = 'APEX<br><em>RUSH</em>';
     ui('#start span').textContent = 'レース開始';
-    const name = options.course[settings.course];
-    info.textContent =
-        name + '  /  ' + LAP_COUNT + '周  /  ' + racers.length + '台  /  ' + options.level[settings.level];
-    if (touch) info.append(document.createElement('br'), '自動加速・DRIFT を離して加速');
+    ui('#quick').hidden = false;
+    info.textContent = '';
+    ui('#summary').textContent =
+        options.width[settings.width] + '　/　' + LAP_COUNT + '周　/　' + racers.length + '台';
 }
 function showBest() {
     ui('#best').textContent = best ? 'BEST　' + fmt(best) : '';
@@ -144,6 +157,7 @@ function begin() {
         reset();
         clearMarks();
         remaining = 3;
+        dashReady = false;
         elapsed = 0;
         pendingSeconds = 0;
         state = 'count';
@@ -161,6 +175,7 @@ function stop() {
     state = 'paused';
     dirty = true;
     panel(true);
+    ui('#quick').hidden = true;
     keys.clear();
     title.innerHTML = 'PIT<br><em>STOP</em>';
     info.textContent = '一時停止中';
@@ -174,6 +189,7 @@ function finish() {
     state = 'end';
     dirty = true;
     panel(true);
+    ui('#quick').hidden = true;
     keys.clear();
     beep(990);
     if (!best || elapsed < best) {
@@ -187,7 +203,23 @@ function finish() {
     title.innerHTML = rank + '<em> / ' + racers.length + '</em>';
     info.textContent = 'FINISH　' + fmt(elapsed);
     ui('#start span').textContent = 'もう一度';
-    ui('#setup').textContent = 'レース設定';
+    ui('#setup').textContent = '詳細設定';
+}
+
+// 「2」で押し始めたときだけ発進の準備をする。キーの自動連打で早押しが成功するのを防ぐ。
+let dashReady = false;
+function press(key: string) {
+    if (key === 'Space' && state === 'count' && !keys.has(key)) {
+        dashReady = Math.ceil(remaining) === 2;
+        if (dashReady) beep(660);
+    }
+    keys.add(key);
+}
+
+// GOより先に指を離したら、ダッシュの準備を取り消す。
+function release(key: string) {
+    if (key === 'Space') dashReady = false;
+    keys.delete(key);
 }
 
 // WASD と矢印キーを同じ操作として扱い、押している間だけ keys に残す。
@@ -200,7 +232,8 @@ const codes: Record<string, string> = {
 addEventListener('keydown', (e) => {
     // 設定を選んでいる間は矢印や決定キーをブラウザの通常の操作に使う。
     if (document.querySelector('dialog')!.open) return;
-    if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
+    if (!hud.hidden && e.code === 'Space') e.preventDefault();
+    else if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
     if (e.code === 'Escape' && !e.repeat) {
         if (state === 'paused') begin();
         else stop();
@@ -212,11 +245,12 @@ addEventListener('keydown', (e) => {
     const key = codes[e.code] || e.code;
     if (key.startsWith('Arrow') || key === 'Space') {
         e.preventDefault();
-        keys.add(key);
+        if (!e.repeat) press(key);
     }
 });
-addEventListener('keyup', (e) => keys.delete(codes[e.code] || e.code));
+addEventListener('keyup', (e) => release(codes[e.code] || e.code));
 addEventListener('blur', () => {
+    dashReady = false;
     keys.clear();
     stop();
 });
@@ -225,11 +259,11 @@ addEventListener('blur', () => {
 document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => {
     b.onpointerdown = (e) => {
         b.setPointerCapture(e.pointerId);
-        keys.add(b.dataset.key!);
+        press(b.dataset.key!);
         b.classList.add('active');
     };
     b.onlostpointercapture = () => {
-        keys.delete(b.dataset.key!);
+        release(b.dataset.key!);
         b.classList.remove('active');
     };
     b.oncontextmenu = (e) => e.preventDefault();
@@ -244,9 +278,11 @@ function buildMap() {
 let route = buildMap();
 
 // 設定の決定から、道、景色、出場車、地図の順に作り直してスタート前に戻る。
-setupMenu(() => {
-    rebuildTrack();
-    rebuildWorld();
+setupMenu((rebuild) => {
+    if (rebuild) {
+        rebuildTrack();
+        rebuildWorld();
+    }
     reset();
     clearMarks();
     route = buildMap();
@@ -302,13 +338,37 @@ function updateMeters() {
     ui('#meter strong').innerText = String(Math.round(player.v * 3.6));
     ui('#bar div').style.width = 100 * (player.boost ? Math.min(1, player.boost) : player.charge) + '%';
     ui('#bar div').style.background = player.charge > BOOST_THRESHOLD ? '#ff8228' : 'cyan';
-    ui('#call').textContent = state === 'count' ? String(Math.ceil(remaining)) : elapsed < 0.65 ? 'GO!' : '';
+    showSignal();
+}
+
+// 実際の判定と同じ残り秒数を使い、押すタイミングと成功の合図を表示する。
+function showSignal() {
+    const number = Math.ceil(remaining);
+    const signal = state === 'count' ? String(number) : elapsed < 0.9 ? 'GO!' : '';
+    const call = ui('#call');
+    if (call.textContent !== signal) {
+        call.textContent = signal;
+        call.dataset.signal = signal;
+        call.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 220 });
+    }
+
+    const key = touch ? 'DRIFT' : 'SPACE';
+    let hint = '';
+    if (state === 'count') {
+        if (dashReady) hint = 'そのまま GO までキープ！';
+        else if (number === 3) hint = '「2」で ' + key + ' を長押ししてダッシュ';
+        else if (number === 2)
+            hint = keys.has('Space') ? '離して今すぐ押し直そう！' : '今だ！ ' + key + ' を長押し';
+        else hint = touch ? '自動加速でスタート' : '↑ でアクセル';
+    }
+    ui('#launchHint').textContent = hint;
 }
 
 // 各車を現在地に置き、メニューでは前方から、レース中は後方から映す。
 function draw() {
     sparks.visible = state === 'run';
     const menu = state === 'menu';
+    updateTraffic(player.s, elapsed, menu);
     cars.forEach((update) => update(menu));
     const { p, right, t } = track(player.s);
     p.addScaledVector(right, player.x);
@@ -352,6 +412,7 @@ function countdown(dt: number) {
     remaining -= dt;
     if (remaining <= 0) {
         state = 'run';
+        launch(dashReady && keys.has('Space'));
         beep(880);
     } else if (prevCount !== Math.ceil(remaining)) beep(440);
 }
@@ -374,9 +435,9 @@ function advanceRace(dt: number) {
     while (pendingSeconds >= STEP_SECONDS) {
         elapsed += STEP_SECONDS;
         // 新しく拾った瞬間だけ音を出す。障害物に当たった場合は低い音にする。
-        const previousGate = player.lastGate;
+        const previousHits = player.hitCount;
         step(STEP_SECONDS, elapsed);
-        if (previousGate !== player.lastGate) beep(['SLIP!', 'HIT!'].includes(player.notice) ? 140 : 740);
+        if (previousHits !== player.hitCount) beep(['SLIP!', 'HIT!'].includes(player.notice) ? 140 : 740);
         tyreMarks();
         pendingSeconds -= STEP_SECONDS;
         if (player.finish) {

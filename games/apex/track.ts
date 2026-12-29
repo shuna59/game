@@ -97,36 +97,58 @@ function placePads() {
 }
 export let pads = placePads();
 
-export type Kind = 'barrier' | 'oil' | 'turbo' | 'shield';
+export type Kind = 'traffic' | 'barrier' | 'oil' | 'turbo' | 'shield';
 export type Gate = { kind: Kind; s: number; x: number };
 
-// 約180 mごとに、アイテム、障害物の順で置く。選択が「両方」なら交互に並ぶ。
+// ターボは道の中央にも置く。シールドは4列に1個だけ、左右のどちらかに置く。
 function placeGates() {
     const gates: Gate[] = [];
     const count = Math.round(length / 180);
     const lane = (halfWidth - 1.7) * 0.52;
+    const spacing = length / count;
+    const { items, obstacles } = settings;
     for (let i = 0; i < count; i++) {
-        const spacing = length / count;
         const side = i % 2 === 0 ? -1 : 1;
-        const { items, obstacles } = settings;
-        if (items) {
-            const shield = items === 2 || (items === 3 && i % 2 === 0);
-            for (const x of [side * lane, 0]) {
-                gates.push({ kind: shield ? 'shield' : 'turbo', s: (i + 0.29) * spacing, x });
-            }
+        const s = (i + 0.29) * spacing;
+        if (items === 1 || items === 3) gates.push({ kind: 'turbo', s, x: 0 });
+        if (items >= 2 && i % 4 === 1) gates.push({ kind: 'shield', s, x: side * lane });
+        else if (items === 1 || items === 3) gates.push({ kind: 'turbo', s, x: side * lane });
+
+        // 「すべて」では横に動く柵と油を交互に配置し、その間を対向車が走る。
+        if (obstacles === 1 || (obstacles === 3 && i % 2 === 0)) {
+            gates.push({ kind: 'barrier', s: (i + 0.77) * spacing, x: 0 });
         }
-        if (obstacles) {
-            const oil = obstacles === 2 || (obstacles === 3 && i % 2 === 1);
-            gates.push({
-                kind: oil ? 'oil' : 'barrier',
-                s: (i + 0.77) * spacing,
-                x: i % 3 === 0 ? 0 : side * lane,
-            });
+        if (obstacles === 2 || (obstacles === 3 && i % 2 === 1)) {
+            gates.push({ kind: 'oil', s: (i + 0.77) * spacing, x: i % 3 === 0 ? 0 : side * lane });
+        }
+        if ((obstacles === 4 || obstacles === 3) && i % 2 === 0) {
+            gates.push({ kind: 'traffic', s: (i + 0.85) * spacing, x: (i % 4 === 0 ? -1 : 1) * lane });
         }
     }
     return gates;
 }
 export let gates = placeGates();
+
+// ゴールをまたぐときにも、目の前の対向車までの距離が急に一周分増えないようにする。
+export function gapTo(s: number, target: number) {
+    return wrap(target - s + length / 2) - length / 2;
+}
+export const trafficSpeed = 17;
+
+// 約5秒で柵を一往復させる。CPも到着する時刻を入れて、柵が来る場所を予測できる。
+export function barrierX(s: number, time: number) {
+    return (halfWidth - 2.4) * Math.sin(time * 1.25 + s * 0.05);
+}
+
+// スタート時の位置を残すと、やり直したときも同じ場所から対向車が来る。
+let origins = gates.map((g) => g.s);
+export function moveHazards(time: number) {
+    gates.forEach((g, i) => {
+        if (g.kind === 'traffic') g.s = wrap(origins[i] - trafficSpeed * time);
+        if (g.kind === 'barrier') g.x = barrierX(g.s, time);
+    });
+}
+moveHazards(0);
 
 // 設定を決定したときにだけ道を作り直す。描画と当たり判定は同じ値を読む。
 export function rebuildTrack() {
@@ -135,4 +157,6 @@ export function rebuildTrack() {
     halfWidth = widths[settings.width] / 2;
     pads = placePads();
     gates = placeGates();
+    origins = gates.map((g) => g.s);
+    moveHazards(0);
 }

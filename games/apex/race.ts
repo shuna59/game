@@ -1,6 +1,19 @@
 // 全車の走りを計算する。step が1回分の時間を進め、drive が1台ずつ操作を動きに変える。
 
-import { clamp, length, pads, gates, halfWidth, type Kind, track, wrap } from './track';
+import {
+    gapTo,
+    moveHazards,
+    barrierX,
+    trafficSpeed,
+    clamp,
+    length,
+    pads,
+    gates,
+    halfWidth,
+    type Kind,
+    track,
+    wrap,
+} from './track';
 
 import { settings, opponents } from './settings';
 
@@ -26,7 +39,8 @@ export const fleet = Array.from({ length: 12 }, (_, id) => ({
     lastPad: -1,
     shield: 0,
     slip: 0,
-    lastGate: -1,
+    hitCount: 0,
+    contacts: new Set<number>(),
     notice: '',
     noticeTime: 0,
     finish: 0,
@@ -38,12 +52,13 @@ export const player = racers[0];
 const initial = structuredClone(racers);
 export function reset() {
     // 描画側が同じカートを参照し続けられるように、各車の値を元に戻す。
+    moveHazards(0);
     const count = opponents[settings.opponents] + 1;
     racers.splice(0, racers.length, ...fleet.slice(0, count));
     // 2台ずつ並べ、台数が奇数のときは最後尾の自分だけ1台にする。
     racers.forEach((r, i) => {
         const row = Math.floor((count - 1 - i) / 2);
-        Object.assign(r, initial[i], { s: -row * 5 });
+        Object.assign(r, initial[i], { s: -row * 5, contacts: new Set<number>() });
     });
 }
 reset();
@@ -61,31 +76,64 @@ function playerControls() {
     return { input: right - left, power, drift: keys.has('Space') };
 }
 
-// 上級ほど遠くから障害物を見つけ、空いた側に寄せる。初級は直前まで気づかない。
-function computerControls(k: Kart) {
-    const level = settings.level;
-    const position = wrap(k.s);
-    let aim = halfWidth * 0.37 * Math.sin(k.s * 0.028 + 2 * k.id);
-    for (const gate of gates) {
-        const ahead = gate.s - position;
-        if (ahead < 0 || ahead > [8, 25, 43][level]) continue;
-        if (gate.kind === 'oil' || gate.kind === 'barrier') {
-            const side = gate.x === 0 ? (k.id % 2 ? 1 : -1) : -Math.sign(gate.x);
-            aim = side * halfWidth * 0.48;
-        } else if (level === 2 && Math.abs(gate.x - k.x) < 3) aim = gate.x;
+// GOの瞬間だけ呼ぶ。上級CPにも短いダッシュを与え、発進直後から競り合えるようにする。
+export function launch(dash: boolean) {
+    for (const k of racers) {
+        if (k === player) {
+            if (!dash) continue;
+            k.v = 12;
+            k.boost = 2.1;
+            k.notice = 'START DASH!';
+            k.noticeTime = 1.6;
+        } else if (settings.level === 2) {
+            k.v = 3 + (k.id % 4);
+            k.boost = 0.45 + (k.id % 3) * 0.18;
+        }
     }
-    const input = clamp((aim - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
+}
 
-    // 15 m先の曲がり具合で減速する。上級はカーブでも速度を保ち、立ち上がりも速い。
+// 初級は近くの障害物だけに反応する。上級は対向車との相対速度を使って先読みする。
+function targetLane(k: Kart, time: number) {
+    const level = settings.level;
+    const lane = (halfWidth - 1.7) * 0.65;
+    let aim = lane * 0.55 * Math.sin(k.s * 0.028 + 2 * k.id);
+    let soonest = Infinity;
+    for (const gate of gates) {
+        const ahead = gapTo(k.s, gate.s);
+        if (ahead < 0 || ahead > [12, 44, 90][level]) continue;
+        const speed = k.v + (gate.kind === 'traffic' ? trafficSpeed : 0);
+        const seconds = ahead / Math.max(10, speed);
+        if (seconds > soonest) continue;
+
+        // 上級は障害物が迫っていないときに、近い列のアイテムを狙う。
+        if (gate.kind === 'turbo' || gate.kind === 'shield') {
+            if (level === 2 && k.shield === 0 && Math.abs(gate.x - k.x) < 5 && soonest === Infinity)
+                aim = gate.x;
+            continue;
+        }
+        if (k.shield > seconds) continue;
+        const x = gate.kind === 'barrier' && level === 2 ? barrierX(gate.s, time + seconds) : gate.x;
+        const side = Math.abs(x) < 0.5 ? (k.id % 2 ? 1 : -1) : -Math.sign(x);
+        aim = side * lane;
+        soonest = seconds;
+    }
+    return aim;
+}
+
+// 上級はコーナーでの減速を抑え、立ち上がりを速くする。ターボ中は目標速度を超えても加速する。
+function computerControls(k: Kart, time: number) {
+    const level = settings.level;
+    const aim = targetLane(k, time);
+    const input = clamp((aim - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
     const bend = track(k.s + 15).curvature;
-    const topSpeed = [24, 31, 36][level] + (k.id % 4) * 0.48;
+    const limit = [25, 34, 38][level] + (k.id % 4) * 0.48;
     const target = clamp(
-        Math.sqrt([12, 19, 28][level] / (Math.abs(bend) + 0.001)),
-        [16, 21, 25][level],
-        topSpeed,
+        Math.sqrt([13, 24, 34][level] / (Math.abs(bend) + 0.001)),
+        [17, 24, 30][level],
+        limit,
     );
-    const power = clamp((target - k.v) * 3, -13, [8, 10.8, 13][level]);
-    return { input, power, drift: false };
+    const power = clamp((target - k.v) * 3 + 0.009 * k.v * k.v, -13, [8, 12, 14][level]);
+    return { input, power: k.boost ? 12 : power, drift: false };
 }
 
 // アイテムは取った瞬間に発動する。シールドは8秒以内に当たった障害物を1回だけ防ぐ。
@@ -105,27 +153,36 @@ function activate(k: Kart, kind: Kind) {
         k.lateral = k.x > 0 ? -5 : 5;
         k.notice = 'SLIP!';
     } else {
-        k.v *= 0.45;
+        k.v *= kind === 'traffic' ? 0.35 : 0.45;
         k.boost = 0;
         k.notice = 'HIT!';
     }
 }
 
-// 各車が同じ場所で効果を受け続けないよう、最後に通った列を周回込みの距離で覚える。
+// 車の中心から判定するため、自分の車体の半幅を含めた距離（m）を使う。
+const hitWidths = { traffic: 2.18, barrier: 2.65, oil: 2.55, turbo: 1.85, shield: 1.85 };
+
+// 移動中の車に何度もぶつかった扱いにならないよう、通り過ぎるまで番号を覚える。
 function checkGates(k: Kart, dt: number) {
     k.shield = Math.max(0, k.shield - dt);
     k.slip = Math.max(0, k.slip - dt);
     k.noticeTime = Math.max(0, k.noticeTime - dt);
-    const lap = Math.floor(k.s / length);
-    for (const gate of gates) {
-        const distance = lap * length + gate.s;
-        if (Math.abs(k.s - distance) > 2 || k.lastGate === distance) continue;
-        const radius = gate.kind === 'oil' || gate.kind === 'barrier' ? 2.55 : 1.85;
-        if (Math.abs(k.x - gate.x) < radius) {
-            k.lastGate = distance;
-            activate(k, gate.kind);
+    gates.forEach((gate, i) => {
+        const distance = gapTo(k.s, gate.s);
+        const reach = gate.kind === 'traffic' ? 3.65 : 2;
+        if (Math.abs(distance) > reach) {
+            k.contacts.delete(i);
+            return;
         }
-    }
+        if (k.contacts.has(i)) return;
+
+        // 前後の距離に続いて、車体と障害物の横幅が重なるか調べる。
+        const radius = hitWidths[gate.kind];
+        if (Math.abs(k.x - gate.x) >= radius) return;
+        k.contacts.add(i);
+        k.hitCount++;
+        activate(k, gate.kind);
+    });
 }
 
 function updateBoost(k: Kart, dt: number) {
@@ -199,9 +256,9 @@ function moveKart(k: Kart, curvature: number, dt: number) {
     }
 }
 
-function drive(k: Kart, dt: number) {
+function drive(k: Kart, dt: number, time: number) {
     const { curvature } = track(k.s);
-    const controls = k === player ? playerControls() : computerControls(k);
+    const controls = k === player ? playerControls() : computerControls(k, time);
     // キーを押した瞬間にハンドルが最大まで切れないように、少しずつ近づける。
     k.steer += (controls.input - k.steer) * (1 - Math.exp(-10 * dt));
 
@@ -236,8 +293,10 @@ function resolveCollision(a: Kart, b: Kart) {
 
 // 全車を同じ秒数だけ進める。ゴール時刻は最終周を走り終えた最初の一回だけ記録する。
 export function step(dt: number, time: number) {
+    // 全車が同じ位置の障害物を判定するように、先に一度だけ動かす。
+    moveHazards(time);
     for (const k of racers) {
-        drive(k, dt);
+        drive(k, dt, time);
         if (!k.finish && k.s >= length * LAP_COUNT) k.finish = time;
     }
 

@@ -1,5 +1,6 @@
 // Three.js のシーンに光、空、海、道路、沿道の景色を配置する。
 
+import { buildTraffic } from './traffic';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { track, length, pads, halfWidth, gates } from './track';
@@ -158,13 +159,8 @@ function addGates() {
     for (const gate of gates) {
         const { p, right, angle } = track(gate.s);
         p.addScaledVector(right, gate.x);
-        if (gate.kind === 'barrier') {
-            add(box(3.1, 1.1, 0.74), 0x282835, p.x, 0.55, p.z, angle);
-            for (let i = -2; i <= 2; i++) {
-                const stripe = p.clone().addScaledVector(right, i * 0.6);
-                add(box(0.31, 0.87, 0.8).rotateZ(-0.31), 0xff6814, stripe.x, 0.58, stripe.z, angle);
-            }
-        } else if (gate.kind === 'oil') {
+        if (gate.kind === 'traffic' || gate.kind === 'barrier') continue;
+        if (gate.kind === 'oil') {
             add(new T.CylinderGeometry(1.7, 1.7, 0.03, 24), 0x080512, p.x, 0.03, p.z);
             add(new T.TorusGeometry(1.27, 0.04, 5, 28).rotateX(Math.PI / 2), 0xb769ff, p.x, 0.064, p.z);
         } else {
@@ -196,6 +192,7 @@ export function rebuildWorld() {
     }
     course.clear();
     seed = 139;
+    buildTraffic(scene);
     addGates();
     const road = surface(
         strip(-halfWidth, halfWidth, 0),

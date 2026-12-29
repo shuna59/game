@@ -51,8 +51,58 @@ function previewCourse(draft: Settings) {
         '1周 ' + Math.round(path.getLength()).toLocaleString('ja-JP') + ' m';
 }
 
-// ダイアログを開くたびに選択中の設定をコピーする。キャンセルした変更は次回に残さない。
-export function setupMenu(apply: () => void) {
+// 最初の画面には3コースを並べる。地図と距離を同時に見て選べるようにする。
+function makeChoices(field: 'course' | 'level', container: string, choose: (id: number) => void) {
+    return options[field].map((name, id) => {
+        const button = document.createElement('button');
+        if (field === 'course') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d')!;
+            const path = makePath({ ...settings, course: id });
+            const { line } = mapRoute(path.getSpacedPoints(180), canvas.width, canvas.height);
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 8;
+            ctx.stroke(line);
+            button.append(canvas);
+        }
+        button.append(name);
+        if (field === 'course') button.append(document.createElement('small'));
+        button.onclick = () => choose(id);
+        document.querySelector(container)!.append(button);
+        return button;
+    });
+}
+
+// 詳細設定と最初の画面のどちらで選んでも、同じ設定を保存して選択中のボタンを光らせる。
+export function setupMenu(apply: (rebuild: boolean) => void) {
+    const courses = makeChoices('course', '#courses', (course) => save({ ...settings, course }));
+    const levels = makeChoices('level', '#levels', (level) => save({ ...settings, level }));
+    function highlight() {
+        courses.forEach((button, course) => {
+            button.setAttribute('aria-pressed', String(settings.course === course));
+            const meters = makePath({ ...settings, course }).getLength();
+            button.querySelector('small')!.textContent = Math.round(meters).toLocaleString('ja-JP') + ' m';
+        });
+        levels.forEach((button, i) => button.setAttribute('aria-pressed', String(settings.level === i)));
+    }
+    highlight();
+
+    function save(next: Settings) {
+        // 強さと台数だけの変更なら、重い道路の作り直しを省く。
+        const rebuild = fields.some(
+            (field) => field !== 'level' && field !== 'opponents' && settings[field] !== next[field],
+        );
+        Object.assign(settings, next);
+        try {
+            localStorage.setItem('apexSettings', JSON.stringify({ ...settings, trafficVersion: 1 }));
+        } catch {}
+        highlight();
+        apply(rebuild);
+    }
+
+    // キャンセルした変更は次にダイアログを開いたときに残さない。
     const draft = { ...settings };
     const controls = fields.map((field, i) => {
         const label = document.createElement('label');
@@ -81,10 +131,6 @@ export function setupMenu(apply: () => void) {
     form.onsubmit = (e) => {
         e.preventDefault();
         dialog.close();
-        Object.assign(settings, draft);
-        try {
-            localStorage.setItem('apexSettings', JSON.stringify(settings));
-        } catch {}
-        apply();
+        save(draft);
     };
 }

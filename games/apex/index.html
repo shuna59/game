@@ -19,9 +19,17 @@
         <main>
             <div class="label"><i></i> COASTAL CIRCUIT</div>
             <h1>APEX<br /><em>RUSH</em></h1>
-            <p id="info">サンセット・コーブ　 /　 3周　 /　 6台</p>
-            <button id="start"><span>レース開始</span><b>❯❯</b></button>
-            <button id="setup">レース設定</button>
+            <div id="quick">
+                <div class="row-title">コース選択 <span id="summary"></span></div>
+                <div id="courses" role="group" aria-label="コース選択"></div>
+                <div class="row-title">CPの強さ</div>
+                <div id="levels" role="group" aria-label="CPの強さ"></div>
+            </div>
+            <p id="info"></p>
+            <div class="actions">
+                <button id="start"><span>レース開始</span><b>❯❯</b></button>
+                <button id="setup">詳細設定</button>
+            </div>
             <div id="best"></div>
         </main>
         <dialog aria-labelledby="settings-title">
@@ -39,7 +47,7 @@
                 </div>
                 <div class="legend">
                     <span>金の矢印で2.4秒加速。青い六角形は8秒間に1回、障害物を防ぎます。</span>
-                    <span>縞のバリケードで減速。紫のオイルで後輪が滑ります。</span>
+                    <span>横に動く柵と黄色い対向車にぶつかると減速。紫のオイルで後輪が滑ります。</span>
                 </div>
                 <button type="submit">決定　❯</button>
             </form>
@@ -60,7 +68,8 @@
             </div>
             <div id="status"></div>
             <div id="feedback"></div>
-            <div id="call"></div>
+            <div id="call" aria-live="polite"></div>
+            <div id="launchHint"></div>
             <div id="touch">
                 <div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div>
                 <div><button data-key="ArrowDown">減速</button><button data-key="Space">DRIFT</button></div>
