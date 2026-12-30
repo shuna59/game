@@ -27,6 +27,27 @@ export function addEffects() {
 }
 let cursor = 0;
 
+// 対向車にぶつかった瞬間だけ、カートの前から左右へ火花を散らす。
+export function crashSparks() {
+    const { p, right, t } = track(player.s);
+    p.addScaledVector(right, player.x).addScaledVector(t, 1.4);
+    p.y = 0.68;
+    sparks.material.color.setHex(0xffad42);
+    for (let i = 0; i < count; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        // 最初のフレームから見えるよう、バンパーの左右に火花の出発点を広げる。
+        p.clone().addScaledVector(right, side * (1.1 + Math.random() * 0.9)).toArray(points, 3 * i);
+        right
+            .clone()
+            .multiplyScalar(side * (4 + Math.random() * 9))
+            .addScaledVector(t, -Math.random() * 10)
+            .setY(Math.random() * 7)
+            .toArray(velocities, 3 * i);
+        ages[i] = 0.14 + Math.random() * 0.23;
+    }
+    geometry.attributes.position.needsUpdate = true;
+}
+
 // ドリフト中は左右の車輪から、加速中は車体の中央寄りから火花を飛ばす。
 export function updateSparks(dt: number) {
     if (player.drift || player.boost) {
@@ -82,8 +103,9 @@ const skids = new T.Mesh(
 skids.frustumCulled = false;
 let markIndex = 0,
     lastAxle: T.Vector3[] = [];
+// スピン中は後輪の向きが変わるので、その軌跡も路面に残す。
 export function tyreMarks() {
-    if (!player.drift || Math.abs(player.lateral) < 1.6) {
+    if (player.impact !== 'oil' && (!player.drift || Math.abs(player.lateral) < 1.6)) {
         lastAxle = [];
         return;
     }
@@ -92,7 +114,7 @@ export function tyreMarks() {
     // 左右のタイヤの両端、計4点を車の向きに合わせて回し、コース上の位置に移す。
     const axle = [-1.15, -0.85, 0.85, 1.15].map((x) =>
         new T.Vector3(x, 0.021, 0.93)
-            .applyAxisAngle(new T.Vector3(0, 1, 0), angle - player.yaw)
+            .applyAxisAngle(new T.Vector3(0, 1, 0), angle - player.yaw - player.spinAngle)
             .add(p)
             .addScaledVector(right, player.x),
     );
@@ -100,14 +122,7 @@ export function tyreMarks() {
         // 前の跡から40 cm 進むまで待つ。距離の2乗を比べるので、目安は 0.4 × 0.4。
         if (lastAxle[0].distanceToSquared(axle[0]) < 0.16) return;
         for (const i of [0, 2]) {
-            for (const v of [
-                lastAxle[i],
-                axle[i],
-                axle[i + 1],
-                lastAxle[i],
-                axle[i + 1],
-                lastAxle[i + 1],
-            ]) {
+            for (const v of [lastAxle[i], axle[i], axle[i + 1], lastAxle[i], axle[i + 1], lastAxle[i + 1]]) {
                 v.toArray(marks, markIndex);
                 markIndex = (markIndex + 3) % marks.length;
             }

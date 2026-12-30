@@ -99,10 +99,12 @@ export function buildTraffic(scene: T.Scene) {
 }
 
 // 一時停止中はレース時間が止まるので、警告灯と車輪もその位置で止まる。
-export function updateTraffic(distance: number, time: number, menu: boolean) {
+export function updateTraffic(distance: number, lateral: number, time: number, menu: boolean) {
     for (const { model, gate, lamps, wheels } of actors) {
         const ahead = gapTo(distance, gate.s);
-        model.visible = !menu && ahead >= -2 && ahead < 180;
+        // 接触後は手前の車がカメラをふさがないように、重なる部分だけ描画を終える。
+        const overlaps = gate.kind === 'traffic' && ahead < 3.1 && Math.abs(lateral - gate.x) < 2.18;
+        model.visible = !menu && ahead >= -2 && ahead < 180 && !overlaps;
         if (!model.visible) continue;
         const { p, right, angle } = track(gate.s);
         model.position.copy(p).addScaledVector(right, gate.x);

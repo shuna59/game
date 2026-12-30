@@ -3,7 +3,7 @@
 
 import { centerSteering } from './steering';
 import { beep, enableSound, gateSound, updateSound } from './sound';
-import { addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
+import { crashSparks, addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
 import { setupMenu, mapRoute } from './menu';
 import { solo, settings, options, bestKey } from './settings';
@@ -12,6 +12,7 @@ import * as T from 'three';
 import { scene, sky, sunlight, clock, rebuildWorld, changeWeather, particles } from './world';
 import { buildKart } from './kart';
 import {
+    stunSeconds,
     launch,
     fleet,
     racers,
@@ -290,7 +291,15 @@ function drivingMessage() {
 
 function dashboard() {
     ui('#feedback').textContent = drivingMessage();
-    ui('#feedback').style.color = player.charge > BOOST_THRESHOLD ? '#ffb322' : '#72faff';
+    // スタン中は文字の下の線が短くなり、消えた瞬間から再び操作できる。
+    const feedback = ui('#feedback');
+    if (player.impact) {
+        feedback.style.color = player.impact === 'oil' ? '#e0b2ff' : '#ff9358';
+        feedback.style.setProperty('--stun', String(player.stun / stunSeconds[player.impact]));
+    } else {
+        feedback.style.color = player.charge > BOOST_THRESHOLD ? '#ffb322' : '#72faff';
+        feedback.style.removeProperty('--stun');
+    }
     ui('#status').textContent = player.shield > 0 ? '◆ SHIELD ' + player.shield.toFixed(1) + ' s' : '';
     drawMap();
     updateMeters();
@@ -361,7 +370,7 @@ function draw() {
     sparks.visible = state === 'run';
     const menu = state === 'menu';
     particles.visible = !menu;
-    updateTraffic(player.s, elapsed, menu);
+    updateTraffic(player.s, player.x, elapsed, menu);
     cars.forEach((update) => update(menu));
     const { p, right, t } = track(player.s);
     p.addScaledVector(right, player.x);
@@ -432,7 +441,10 @@ function advanceRace(dt: number) {
         step(STEP_SECONDS, elapsed);
         // 毎周、初めてラインを越えた瞬間に時刻を1回だけ残す。
         if (solo() && player.s >= (splits.length + 1) * length) splits.push(elapsed);
-        if (previousHits !== player.hitCount) gateSound(player.notice);
+        if (previousHits !== player.hitCount) {
+            gateSound(player.notice);
+            if (player.impact === 'traffic') crashSparks();
+        }
         tyreMarks();
         pendingSeconds -= STEP_SECONDS;
         if (player.finish) {

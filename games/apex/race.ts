@@ -44,7 +44,11 @@ export const fleet = Array.from({ length: 12 }, (_, id) => ({
     roll: 0,
     lastPad: -1,
     shield: 0,
-    slip: 0,
+    stun: 0, // 操作が戻るまでの秒数
+    impact: null as 'oil' | 'traffic' | null,
+    spinAngle: 0, // タイヤの回転 spin とは別に、車体全体が回る角度
+    spinDirection: 1,
+    recoil: 0,
     hitCount: 0,
     contacts: new Set<number>(),
     notice: '',
@@ -202,6 +206,64 @@ function computerControls(k: Kart, time: number) {
     return { input, power: k.boost || coasting ? 12 : power, drift };
 }
 
+// 120分の1秒ずつ進む物理計算と、画面の残り時間表示で同じ秒数を使う。
+export const stunSeconds = { oil: 0.85, traffic: 0.55 };
+
+// 操作不能になる瞬間に加速とドリフトを解除し、解除後に古いゲージが発動するのを防ぐ。
+function startImpact(k: Kart, kind: 'oil' | 'traffic') {
+    k.impact = kind;
+    k.stun = stunSeconds[kind];
+    k.noticeTime = k.stun;
+    k.boost = k.charge = k.slideUntil = 0;
+    k.drift = false;
+    k.nextPlan = 0;
+    k.spinDirection = Math.sign(k.omega || k.steer || -k.x || 1);
+    k.omega = k.steer = 0;
+
+    if (kind === 'oil') {
+        // 踏む直前の横向きの勢いを残す。直進中でも後輪が少し流れる。
+        k.lateral = clamp(k.lateral * Math.cos(k.yaw) + k.v * Math.sin(k.yaw) - k.spinDirection * 2, -6, 6);
+        k.notice = 'SPIN!';
+    } else {
+        // 衝突前の速度が高いほど強い反動になる。後退は最大でも約1.4 m。
+        k.recoil = -(6 + Math.min(6, k.v * 0.16));
+        k.v = k.lateral = 0;
+        k.notice = 'CRASH!';
+    }
+}
+
+// スタン中も重心は動く。カメラは進行方向を追い、スピンは車体とタイヤ跡だけに加える。
+function moveDuringImpact(k: Kart, dt: number) {
+    if (!k.impact) return;
+    k.stun = Math.max(0, k.stun - dt);
+    const progress = 1 - k.stun / stunSeconds[k.impact];
+    k.yaw *= Math.exp(-9 * dt);
+    let travel = 0;
+    if (k.impact === 'oil') {
+        // 1回転して正面に戻る。回り始めと終わりは遅くし、滑りながら速度を約半分に落とす。
+        const turn = progress * progress * (3 - 2 * progress);
+        k.spinAngle = k.spinDirection * 2 * Math.PI * turn;
+        k.v *= Math.exp(-0.9 * dt);
+        k.lateral *= Math.exp(-3 * dt);
+        k.x = clamp(k.x + k.lateral * dt, 1.7 - halfWidth, halfWidth - 1.7);
+        k.roll = 0.095 * Math.sin(k.spinAngle);
+        k.accel = -k.v * 0.9;
+        travel = k.v * dt;
+    } else {
+        // 最初の約0.22秒で反動を弱め、そのあと一瞬停止する。車体の揺れも次第に収まる。
+        travel = k.recoil * Math.max(0, 1 - progress * 2.5) * dt;
+        k.v = 0;
+        k.accel = -48 * Math.cos(progress * 12) * Math.exp(-5 * progress);
+        k.roll *= Math.exp(-10 * dt);
+    }
+    k.s += travel;
+    k.spin += travel / 0.37;
+    if (k.stun < 0.00001) {
+        k.impact = null;
+        k.stun = k.spinAngle = k.accel = k.yaw = k.recoil = 0;
+    }
+}
+
 // アイテムは取った瞬間に発動する。シールドは8秒以内に当たった障害物を1回だけ防ぐ。
 function activate(k: Kart, kind: Kind) {
     k.noticeTime = 1;
@@ -214,14 +276,14 @@ function activate(k: Kart, kind: Kind) {
     } else if (k.shield > 0) {
         k.shield = 0;
         k.notice = 'BLOCK!';
-    } else if (kind === 'oil') {
-        k.slip = 1.2;
-        k.lateral = k.x > 0 ? -5 : 5;
-        k.notice = 'SLIP!';
-    } else {
-        k.v *= kind === 'traffic' ? 0.35 : 0.45;
+    } else if (kind === 'barrier') {
+        // 横棒は2割減速するだけで、すぐにハンドルを切れる。
+        k.v *= 0.8;
+        k.charge = 0;
         k.boost = 0;
         k.notice = 'HIT!';
+    } else {
+        startImpact(k, kind);
     }
 }
 
@@ -231,7 +293,6 @@ const hitWidths = { traffic: 2.18, barrier: 2.65, oil: 2.55, turbo: 1.85, shield
 // 移動中の車に何度もぶつかった扱いにならないよう、通り過ぎるまで番号を覚える。
 function checkGates(k: Kart, dt: number) {
     k.shield = Math.max(0, k.shield - dt);
-    k.slip = Math.max(0, k.slip - dt);
     k.noticeTime = Math.max(0, k.noticeTime - dt);
     gates.forEach((gate, i) => {
         const distance = gapTo(k.s, gate.s);
@@ -246,6 +307,8 @@ function checkGates(k: Kart, dt: number) {
         const radius = hitWidths[gate.kind];
         if (Math.abs(k.x - gate.x) >= radius) return;
         k.contacts.add(i);
+        // 他の障害物と重なっても、スタンの途中でタイマーを最初に戻さない。
+        if (k.impact) return;
         k.hitCount++;
         activate(k, gate.kind);
     });
@@ -296,8 +359,7 @@ function updateSteering(k: Kart, curvature: number, dt: number) {
     const rearSlip = -Math.atan2(k.lateral - 0.8 * k.omega, speed);
     const front = 17 * Math.tanh(frontSlip * 8);
     // ドリフト中は後輪の力を弱め、車体の後ろを滑りやすくする。
-    // オイルを踏んだ後の1.2秒は、後輪がドリフト中よりも滑りやすくなる。
-    const rear = (k.slip > 0 ? 4 : k.drift ? 8 : 17) * Math.tanh(rearSlip * 8);
+    const rear = (k.drift ? 8 : 17) * Math.tanh(rearSlip * 8);
 
     // 止まりかけたときにその場で回り続けないよう、秒速5 m 未満では回転と横滑りを弱める。
     const grip = Math.min(1, k.v / 5);
@@ -331,6 +393,12 @@ function moveKart(k: Kart, curvature: number, dt: number) {
 }
 
 function drive(k: Kart, dt: number, time: number) {
+    // プレイヤーもCPも、スタン中は操作の代わりに衝突後の動きだけを進める。
+    checkGates(k, dt);
+    if (k.impact) {
+        moveDuringImpact(k, dt);
+        return;
+    }
     const { curvature } = track(k.s);
     const controls = k === player ? playerControls() : computerControls(k, time);
     // 数字が大きいほど早く入力に追いつく。プレイヤーは左右の切り返しを速くする。
@@ -340,7 +408,6 @@ function drive(k: Kart, dt: number, time: number) {
     // スペースを押していても、秒速11 m を超えるまではドリフトに入らない。
     k.drift = controls.drift && k.v > 11;
     updateBoost(k, dt);
-    checkGates(k, dt);
     updateSpeed(k, controls.power, dt);
     updateSteering(k, curvature, dt);
     moveKart(k, curvature, dt);

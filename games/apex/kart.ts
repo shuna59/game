@@ -221,7 +221,8 @@ export function buildKart(k: Kart) {
         model.visible = !k.id || (!menu && k.id < racers.length && gap > -2.3 && gap < 155);
         if (!model.visible) return;
         model.position.copy(p).addScaledVector(right, k.x);
-        model.rotation.y = angle - k.yaw;
+        // スピン中はタイヤ、運転手、車体をまとめて回す。
+        model.rotation.y = angle - k.yaw - k.spinAngle;
         head.rotation.y = menu ? -0.32 : -k.steer * 0.32;
         head.rotation.z = -k.roll * 2;
         body.rotation.z = -k.roll;

@@ -84,7 +84,12 @@ export function beep(
 // 障害物やアイテムに触れた瞬間だけ鳴らし、何が起きたか耳でも分かるようにする。
 export function gateSound(notice: string) {
     if (notice === 'HIT!') beep(150, 32, 0.36, 0.29, 'triangle');
-    if (notice === 'SLIP!') beep(970, 190, 0.52, 0.1, 'sawtooth');
+    if (notice === 'SPIN!') beep(970, 190, 0.78, 0.1, 'sawtooth');
+    // 対向車は低い衝突音と短い金属音を重ね、横棒に当たった音と区別する。
+    if (notice === 'CRASH!') {
+        beep(175, 36, 0.42, 0.38, 'triangle');
+        beep(720, 60, 0.16, 0.13, 'sawtooth');
+    }
     if (notice === 'SHIELD') beep(480, 1740, 0.53);
     if (notice === 'BLOCK!') beep(1510, 430, 0.34);
     if (notice === 'TURBO') beep(210, 1250, 0.55, 0.19, 'triangle');
@@ -120,7 +125,7 @@ export function updateSound(k: Kart, running: boolean, counting: boolean) {
     wind.volume.gain.setTargetAtTime(running ? k.v * 0.002 + (boost ? 0.13 : 0) : 0, now, 0.08);
 
     // 横滑りが大きいほどタイヤが鳴り、ハンドルの切れ角で音の高さが変わる。
-    const slide = Math.min(1, Math.abs(k.lateral) / 7);
+    const slide = k.impact === 'oil' ? 1 : Math.min(1, Math.abs(k.lateral) / 7);
     tyres.band.frequency.setTargetAtTime(980 + Math.abs(k.steer) * 740, now, 0.045);
     tyres.volume.gain.setTargetAtTime(running ? slide * (k.drift ? 0.29 : 0.12) : 0, now, 0.04);
 }
