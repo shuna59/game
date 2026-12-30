@@ -1,10 +1,11 @@
 // レース設定の候補と、今選んでいる値をまとめる。変更した値は次に開いたときも使える。
 export const options = {
+    mode: ['CPレース', 'タイムアタック'],
     course: ['サンセット・コーブ', 'スカイ・ストレート', 'パイン・スラローム'],
     scale: ['標準 ×1', 'ロング ×1.35', '耐久 ×1.65'],
     width: ['17 m', '22 m', '28 m'],
     opponents: ['5台', '8台', '11台'],
-    level: ['初級', '普通', '上級'],
+    level: ['初級', '普通', '上級', '鬼'],
     obstacles: ['なし', '移動バリケード', 'オイル', 'すべて', '対向車'],
     items: ['なし', 'ターボ', 'シールド', '両方'],
 };
@@ -12,7 +13,16 @@ export const options = {
 export type Setting = keyof typeof options;
 export const fields = Object.keys(options) as Setting[];
 // 数字は選択肢の番号。例えば opponents が1なら、0から数えた2番目の「8台」になる。
-export const settings = { course: 0, scale: 0, width: 1, opponents: 1, level: 1, obstacles: 3, items: 3 };
+export const settings = {
+    mode: 0,
+    course: 0,
+    scale: 0,
+    width: 1,
+    opponents: 1,
+    level: 1,
+    obstacles: 3,
+    items: 3,
+};
 export type Settings = typeof settings;
 export const widths = [17, 22, 28];
 export const opponents = [5, 8, 11];
@@ -29,7 +39,19 @@ try {
     /* 保存できないブラウザでも最初の設定で遊べる。 */
 }
 
+export function solo() {
+    return settings.mode === 1;
+}
+
 // コースや相手が違う記録を比べないように、設定の組み合わせごとに記録を分ける。
 export function bestKey() {
-    return 'apexBest.seasons.' + fields.map((field) => settings[field]).join('.');
+    // ひとりで走るときは、CPなどの使わない設定を変えても同じ記録を表示する。
+    if (solo()) return ['apexTrial', settings.course, settings.scale, settings.width].join('.');
+    return (
+        'apexBest.seasons.' +
+        fields
+            .filter((field) => field !== 'mode')
+            .map((field) => settings[field])
+            .join('.')
+    );
 }

@@ -1,6 +1,6 @@
 // 道の形と加速パネルの位置を定める。走行の計算と画面の描画で同じ道を使う。
 
-import { settings, widths, type Settings } from './settings';
+import { solo, settings, widths, type Settings } from './settings';
 import { CatmullRomCurve3, Vector3, MathUtils } from 'three';
 
 // コースごとの通過点。どれも原点から画面の奥（Zの負方向）へスタートする。
@@ -100,6 +100,8 @@ const originalPads = [
 // 距離は元のコースと同じ割合にする。横方向は広い道ほど左右に離す。
 const originalLength = makePath({ ...settings, course: 0, scale: 0 }).getLength();
 function placePads() {
+    // タイムアタックでは路面の加速に頼らず、ドリフトで加速する。
+    if (solo()) return [];
     return originalPads.map(([s, x]) => [(s * length) / originalLength, (x * halfWidth) / 8.5]);
 }
 export let pads = placePads();
@@ -110,6 +112,7 @@ export type Gate = { kind: Kind; s: number; x: number };
 // ターボは道の中央にも置く。シールドは4列に1個だけ、左右のどちらかに置く。
 function placeGates() {
     const gates: Gate[] = [];
+    if (solo()) return gates;
     const count = Math.round(length / 180);
     const lane = (halfWidth - 1.7) * 0.52;
     const spacing = length / count;

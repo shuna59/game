@@ -6,7 +6,7 @@ import { beep, enableSound, gateSound, updateSound } from './sound';
 import { addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
 import { setupMenu, mapRoute } from './menu';
-import { settings, options, bestKey } from './settings';
+import { solo, settings, options, bestKey } from './settings';
 import { length, track, clamp, rebuildTrack } from './track';
 import * as T from 'three';
 import { scene, sky, sunlight, clock, rebuildWorld, changeWeather, particles } from './world';
@@ -82,6 +82,7 @@ const fmt = (s: number) =>
     ':' +
     ((Math.round(s * 100) % 6000) / 100).toFixed(2).padStart(5, '0');
 let best = 0;
+const splits: number[] = [];
 // 変更後の条件に合う自己ベストだけを表示する。
 function showMenu() {
     ui('#setup').textContent = '詳細設定';
@@ -91,9 +92,10 @@ function showMenu() {
     } catch {}
     showBest();
     title.innerHTML = 'APEX<br><em>RUSH</em>';
-    ui('#start span').textContent = 'レース開始';
+    ui('#start span').textContent = solo() ? '計測開始' : 'レース開始';
     ui('#quick').hidden = false;
     info.textContent = '';
+    ui('#rank').classList.toggle('trial', solo());
     ui('#summary').textContent =
         options.width[settings.width] + '　/　' + LAP_COUNT + '周　/　' + racers.length + '台';
 }
@@ -135,6 +137,7 @@ function begin() {
         remaining = 3;
         dashReady = false;
         elapsed = 0;
+        splits.length = 0;
         pendingSeconds = 0;
         state = 'count';
         beep(440);
@@ -168,16 +171,24 @@ function finish() {
     ui('#quick').hidden = true;
     keys.clear();
     beep(990);
-    if (!best || elapsed < best) {
+    const record = !best || elapsed < best;
+    if (record) {
         best = elapsed;
         try {
             localStorage.setItem(bestKey(), String(best));
         } catch {}
         showBest();
     }
-    const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
-    title.innerHTML = rank + '<em> / ' + racers.length + '</em>';
-    info.textContent = 'FINISH　' + fmt(elapsed);
+    // タイムアタックでは順位の代わりに合計と各周のタイムを見比べる。
+    if (solo()) {
+        title.innerHTML = record ? 'NEW<br><em>BEST</em>' : 'TIME<br><em>TRIAL</em>';
+        const laps = splits.map((split, i) => 'L' + (i + 1) + ' ' + fmt(split - (splits[i - 1] ?? 0)));
+        info.innerText = 'TOTAL  ' + fmt(elapsed) + '\n' + laps.join('  /  ');
+    } else {
+        const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
+        title.innerHTML = rank + '<em> / ' + racers.length + '</em>';
+        info.textContent = 'FINISH　' + fmt(elapsed);
+    }
     ui('#start span').textContent = 'もう一度';
     ui('#setup').textContent = '詳細設定';
 }
@@ -307,7 +318,12 @@ function drawMap() {
 }
 
 function updateMeters() {
-    ui('#rank').innerHTML = '<strong>' + (order().indexOf(player) + 1) + '</strong>/ ' + racers.length;
+    // 直前の周の所要時間は、2回の通過時刻の差から求める。
+    if (solo()) {
+        const n = splits.length;
+        const last = n ? 'L' + n + '  ' + fmt(splits[n - 1] - (splits[n - 2] ?? 0)) : 'TIME ATTACK';
+        ui('#rank').innerText = last + '\nBEST  ' + (best ? fmt(best) : '--:--.--');
+    } else ui('#rank').innerHTML = '<strong>' + (order().indexOf(player) + 1) + '</strong>/ ' + racers.length;
     ui('#lap').innerText =
         'LAP　' + clamp(1 + Math.floor(player.s / length), 1, LAP_COUNT) + ' / ' + LAP_COUNT;
     ui('#time').innerText = fmt(elapsed);
@@ -414,6 +430,8 @@ function advanceRace(dt: number) {
         // 新しく拾った瞬間だけ音を出す。障害物に当たった場合は低い音にする。
         const previousHits = player.hitCount;
         step(STEP_SECONDS, elapsed);
+        // 毎周、初めてラインを越えた瞬間に時刻を1回だけ残す。
+        if (solo() && player.s >= (splits.length + 1) * length) splits.push(elapsed);
         if (previousHits !== player.hitCount) gateSound(player.notice);
         tyreMarks();
         pendingSeconds -= STEP_SECONDS;

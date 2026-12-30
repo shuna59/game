@@ -16,7 +16,7 @@ import {
 } from './track';
 
 import { steering } from './steering';
-import { settings, opponents } from './settings';
+import { solo, settings, opponents } from './settings';
 
 // ゲージを32%より多くためてからドリフトを終えると加速できる。
 export const BOOST_THRESHOLD = 0.32;
@@ -25,8 +25,13 @@ export const LAP_COUNT = 3;
 // 最大台数の車を用意し、出場する車だけ racers に入れる。
 export const fleet = Array.from({ length: 12 }, (_, id) => ({
     id,
+    lane: 0, // 追い越しのために狙っている横位置（m）
+    nextPlan: 0, // 次に進路を選び直すレース時刻（秒）
+    style: 0, // 車ごとにスタートの得意さや好みの走行位置を変える
+    slideUntil: 0,
+    nextSlide: 0,
     s: 0,
-    x: id % 2 ? 2 : -2,
+    x: 0,
     v: 0, // 前に進む速さ（m/秒）
     lateral: 0,
     yaw: 0, // 道の向きに対する車体の角度
@@ -54,12 +59,21 @@ const initial = structuredClone(racers);
 export function reset() {
     // 描画側が同じカートを参照し続けられるように、各車の値を元に戻す。
     moveHazards(0);
-    const count = opponents[settings.opponents] + 1;
+    const count = solo() ? 1 : opponents[settings.opponents] + 1;
     racers.splice(0, racers.length, ...fleet.slice(0, count));
-    // 2台ずつ並べ、台数が奇数のときは最後尾の自分だけ1台にする。
+    // 道幅いっぱいに3列を使い、列ごとに前後もずらす。単独走行は中央のライン上から始める。
     racers.forEach((r, i) => {
-        const row = Math.floor((count - 1 - i) / 2);
-        Object.assign(r, initial[i], { s: -row * 5, contacts: new Set<number>() });
+        const row = Math.floor((count - 1 - i) / 3);
+        const lane = solo() ? 0 : (((i + 1) % 3) - 1) * (halfWidth - 1.7) * 0.69;
+        const stagger = solo() ? 0 : ((count - 1 - i) % 3) * 1.55;
+        const style = (i * 0.618 + Math.random() * 0.13) % 1;
+        Object.assign(r, initial[i], {
+            s: -row * 7 - stagger,
+            x: lane,
+            lane,
+            style,
+            contacts: new Set<number>(),
+        });
     });
 }
 reset();
@@ -86,55 +100,106 @@ export function launch(dash: boolean) {
             k.boost = 2.1;
             k.notice = 'START DASH!';
             k.noticeTime = 1.6;
-        } else if (settings.level === 2) {
-            k.v = 3 + (k.id % 4);
-            k.boost = 0.45 + (k.id % 3) * 0.18;
+        } else {
+            // 発進が速い車もいれば、少し遅れてから加速する車もいる。
+            k.v = [0, 1, 3, 6][settings.level] + k.style * 4;
+            k.boost = [0, 0, 0.42, 0.85][settings.level] * (0.7 + 1.2 * k.style);
         }
     }
 }
 
-// 初級は近くの障害物だけに反応する。上級は対向車との相対速度を使って先読みする。
-function targetLane(k: Kart, time: number) {
+// 進路の候補を左端から右端まで比べる。障害物と他車を避け、空いた側から追い越す。
+function planLane(k: Kart, time: number, bend: number) {
     const level = settings.level;
-    const lane = (halfWidth - 1.7) * 0.65;
-    let aim = lane * 0.55 * Math.sin(k.s * 0.028 + 2 * k.id);
-    let soonest = Infinity;
-    for (const gate of gates) {
-        const ahead = gapTo(k.s, gate.s);
-        if (ahead < 0 || ahead > [12, 44, 90][level]) continue;
-        const speed = k.v + (gate.kind === 'traffic' ? trafficSpeed : 0);
-        const seconds = ahead / Math.max(10, speed);
-        if (seconds > soonest) continue;
+    const edge = (halfWidth - 1.7) * 0.78;
+    const inside = clamp(bend * 28, -1, 1);
+    const preferred = edge * (inside * 0.65 + (k.style - 0.5) * 0.65);
+    let bestScore = -Infinity;
+    const lastLane = k.lane;
 
-        // 上級は障害物が迫っていないときに、近い列のアイテムを狙う。
-        if (gate.kind === 'turbo' || gate.kind === 'shield') {
-            if (level === 2 && k.shield === 0 && Math.abs(gate.x - k.x) < 5 && soonest === Infinity)
-                aim = gate.x;
-            continue;
+    // 発進直後は自分の列を保つ。いきなり全員が中央のアイテムへ寄るのを防ぐ。
+    const opening = Math.max(0, 1 - time / 3.5);
+    for (let i = -4; i <= 4; i++) {
+        const x = (edge * i) / 4;
+        let score = -Math.abs(x - preferred) * 0.42 - Math.abs(x - lastLane) * (0.26 + opening);
+        for (const other of racers) {
+            if (other === k) continue;
+            const gap = gapTo(k.s, other.s);
+            if (gap < -2 || gap > 22) continue;
+            // 追いつきそうな相手の真後ろは避ける。並んでいる車の横には約3 mの余裕を取る。
+            const space = Math.abs(x - other.x);
+            const closing = clamp(1 + (k.v - other.v) * 0.12, 0.6, 2);
+            score -= Math.max(0, 3.25 - space) * closing * (1 - gap / 23) * 3;
         }
-        if (k.shield > seconds) continue;
-        const x = gate.kind === 'barrier' && level === 2 ? barrierX(gate.s, time + seconds) : gate.x;
-        const side = Math.abs(x) < 0.5 ? (k.id % 2 ? 1 : -1) : -Math.sign(x);
-        aim = side * lane;
-        soonest = seconds;
+
+        // 対向車は速く近づくので、自分と相手の速度を足して出会う時刻を予測する。
+        for (const gate of gates) {
+            const ahead = gapTo(k.s, gate.s);
+            if (ahead < 0 || ahead > [12, 44, 70, 85][level]) continue;
+            const seconds = ahead / Math.max(10, k.v + (gate.kind === 'traffic' ? trafficSpeed : 0));
+            if (gate.kind === 'turbo' || gate.kind === 'shield') {
+                if (level >= 2 && seconds < 1.6 && Math.abs(x - gate.x) < 1.65) {
+                    // 鬼は曲がる準備がいらない直線で、特に積極的にアイテムを取りに行く。
+                    const priority = Math.abs(bend) < 0.013 ? 6 : 2.7;
+                    score += (1 - opening) * (level === 3 ? priority : 2.2);
+                }
+                continue;
+            }
+            if (k.shield > seconds) continue;
+            const danger = gate.kind === 'barrier' && level >= 2 ? barrierX(gate.s, time + seconds) : gate.x;
+            score -= (Math.max(0, 3.9 - Math.abs(x - danger)) * 6) / (seconds + 0.25);
+        }
+        // 鬼は直線で近くの加速パネルも狙う。前の車がふさいでいれば追い越しを優先する。
+        if (level === 3 && Math.abs(bend) < 0.01 && !k.boost) {
+            for (const [s, center] of pads) {
+                const ahead = gapTo(k.s, s);
+                if (ahead > 0 && ahead < 44 && Math.abs(x - center) < 1.8) score += 2.8;
+            }
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            k.lane = x;
+        }
     }
-    return aim;
 }
 
-// 上級はコーナーでの減速を抑え、立ち上がりを速くする。ターボ中は目標速度を超えても加速する。
+// 進路は少し先まで決め、ハンドルは毎回微調整する。鬼は連続カーブで短く滑らせて加速を狙う。
 function computerControls(k: Kart, time: number) {
     const level = settings.level;
-    const aim = targetLane(k, time);
-    const input = clamp((aim - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
     const bend = track(k.s + 15).curvature;
-    const limit = [25, 34, 38][level] + (k.id % 4) * 0.48;
+    if (time >= k.nextPlan) {
+        planLane(k, time, bend);
+        k.nextPlan = time + [0.32, 0.21, 0.15, 0.1][level] + k.style * 0.04;
+    }
+    const input = clamp((k.lane - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
+
+    // 内側に余裕があるときだけドリフトする。壁に近づいたら早めに解除する。
+    if (
+        level === 3 &&
+        time >= k.nextSlide &&
+        Math.abs(bend) > 0.014 &&
+        k.v > 23 &&
+        input * bend > 0.005 &&
+        k.x * Math.sign(bend) < 1
+    ) {
+        k.slideUntil = time + 0.54;
+        k.nextSlide = time + 3.6 + k.style;
+    }
+    const drift = time < k.slideUntil && Math.abs(k.x) < halfWidth - 3;
+    const limit = [25, 34, 36, 37.5][level] + k.style * 0.9;
     const target = clamp(
-        Math.sqrt([13, 24, 34][level] / (Math.abs(bend) + 0.001)),
-        [17, 24, 30][level],
+        Math.sqrt([13, 24, 34, 39][level] / (Math.abs(bend) + 0.001)),
+        [17, 24, 30, 32][level],
         limit,
     );
-    const power = clamp((target - k.v) * 3 + 0.009 * k.v * k.v, -13, [8, 12, 14][level]);
-    return { input, power: k.boost ? 12 : power, drift: false };
+    const power = clamp(
+        (target - k.v) * 3 + 0.009 * k.v * k.v,
+        -13,
+        [8, 12, 13.3, 13.5][level] + k.style * 0.45,
+    );
+    // 直線ではブースト直後にブレーキをかけず、加速の勢いを利用する。
+    const coasting = level === 3 && k.v > 37.5 && Math.abs(bend) < 0.017;
+    return { input, power: k.boost || coasting ? 12 : power, drift };
 }
 
 // アイテムは取った瞬間に発動する。シールドは8秒以内に当たった障害物を1回だけ防ぐ。
@@ -187,11 +252,15 @@ function checkGates(k: Kart, dt: number) {
 }
 
 function updateBoost(k: Kart, dt: number) {
-    // ドリフト中はハンドルを切るほどゲージがたまる。終了時に残量を加速時間に変える。
+    // ドリフト中はハンドルを切るほどゲージがたまる。満タンで離すと2.4秒加速できる。
     if (k.drift) {
         k.charge = Math.min(1, k.charge + dt * Math.abs(k.steer) * 0.95);
     } else if (k.charge) {
-        if (k.charge > BOOST_THRESHOLD) k.boost = Math.max(k.boost, 0.45 + k.charge * 1.1);
+        if (k.charge > BOOST_THRESHOLD) {
+            k.boost = Math.max(k.boost, 0.55 + k.charge * 1.85);
+            // 成功した瞬間にもゲージの量に応じて最大で秒速5 m分だけ速度を上げる。
+            k.v += 5 * k.charge;
+        }
         k.charge = 0;
     }
 
@@ -209,15 +278,19 @@ function updateSpeed(k: Kart, power: number, dt: number) {
     // 速度が上がるほど空気抵抗が増え、横滑りでも少し減速する。
     k.accel = power - 0.009 * k.v * k.v + (k.boost ? 18 : 0) - Math.abs(k.lateral) * 0.23;
 
-    // ブースト中は秒速49 m まで出せる。終了後は上限を少しずつ秒速36 m に戻す。
-    k.v = clamp(k.v + k.accel * dt, 0, k.boost ? 49 : Math.max(36, k.v - dt * 9));
+    // 鬼だけ通常の上限を秒速36 mから37.5 mに上げる。ブースト後は徐々に上限まで戻す。
+    const oni = k !== player && settings.level === 3;
+    const limit = oni ? 37.5 : 36;
+    const boostedLimit = oni ? 50.5 : 49;
+    k.v = clamp(k.v + k.accel * dt, 0, k.boost ? boostedLimit : Math.max(limit, k.v - dt * 9));
 }
 
 // 前輪と後輪の力から横滑りと回転を求める。詳しくは /docs/kart.md を参照。
 function updateSteering(k: Kart, curvature: number, dt: number) {
     const speed = Math.max(k.v, 6);
     // 速度が高いほどハンドルの切れ幅を小さくして、急に曲がりすぎるのを防ぐ。
-    const lock = 0.42 / (1 + speed * 0.048);
+    // 通常走行は少し深く切れるようにし、ドリフト時の切れ角は保つ。
+    const lock = (k === player && !k.drift ? 0.5 : 0.42) / (1 + speed * 0.048);
     const steer = lock * k.steer + curvature * 1.55 - k.yaw * (k.drift ? 0.38 : 0.94);
     const frontSlip = steer - Math.atan2(k.lateral + 0.75 * k.omega, speed);
     const rearSlip = -Math.atan2(k.lateral - 0.8 * k.omega, speed);
@@ -260,8 +333,9 @@ function moveKart(k: Kart, curvature: number, dt: number) {
 function drive(k: Kart, dt: number, time: number) {
     const { curvature } = track(k.s);
     const controls = k === player ? playerControls() : computerControls(k, time);
-    // キーを押した瞬間にハンドルが最大まで切れないように、少しずつ近づける。
-    k.steer += (controls.input - k.steer) * (1 - Math.exp(-10 * dt));
+    // 数字が大きいほど早く入力に追いつく。プレイヤーは左右の切り返しを速くする。
+    const response = k === player ? 16 : 10;
+    k.steer += (controls.input - k.steer) * (1 - Math.exp(-response * dt));
 
     // スペースを押していても、秒速11 m を超えるまではドリフトに入らない。
     k.drift = controls.drift && k.v > 11;

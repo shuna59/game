@@ -10,16 +10,16 @@ area.onpointerdown = (event) => {
     if (finger !== null) return;
     finger = event.pointerId;
     origin = event.clientX;
-    radius = Math.max(38, area.clientWidth * 0.32);
+    radius = Math.max(32, area.clientWidth * 0.26);
     area.setPointerCapture(finger);
     area.classList.add('held');
 };
 
-// 最初の3pxの手ぶれは無視する。横に大きく動かすほど強く曲がる。
+// 最初の2pxの手ぶれは無視する。横に大きく動かすほど強く曲がる。
 area.onpointermove = (event) => {
     if (event.pointerId !== finger) return;
     const dx = event.clientX - origin;
-    const amount = Math.max(0, Math.abs(dx) - 3) / radius;
+    const amount = Math.max(0, Math.abs(dx) - 2) / radius;
     steering = Math.sign(dx) * Math.min(1, amount);
     area.style.setProperty('--offset', steering * radius + 'px');
 };

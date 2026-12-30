@@ -1,12 +1,12 @@
 // レース設定を開き、変更後の道の形と距離を表示する。決定するまでは走行中の設定を変えない。
-import { fields, options, settings, type Settings } from './settings';
+import { solo, fields, options, settings, type Settings } from './settings';
 import { makePath } from './track';
 import { Vector3 } from 'three';
 
 const dialog = document.querySelector('dialog')!;
 const form = dialog.querySelector('form')!;
 const preview = dialog.querySelector('canvas')!;
-const labels = ['コース', '長さ', '道幅', 'CPの台数', 'CPの強さ', '障害物', 'アイテム'];
+const labels = ['モード', 'コース', '長さ', '道幅', 'CPの台数', 'CPの強さ', '障害物', 'アイテム'];
 
 // 道を真上から見たとき、縦と横のどちらも枠内に入るように同じ倍率で縮める。
 export function mapRoute(points: Vector3[], w: number, h: number) {
@@ -52,7 +52,7 @@ function previewCourse(draft: Settings) {
 }
 
 // 最初の画面には3コースを並べる。地図と距離を同時に見て選べるようにする。
-function makeChoices(field: 'course' | 'level', container: string, choose: (id: number) => void) {
+function makeChoices(field: 'mode' | 'course' | 'level', container: string, choose: (id: number) => void) {
     return options[field].map((name, id) => {
         const button = document.createElement('button');
         if (field === 'course') {
@@ -77,9 +77,14 @@ function makeChoices(field: 'course' | 'level', container: string, choose: (id: 
 
 // 詳細設定と最初の画面のどちらで選んでも、同じ設定を保存して選択中のボタンを光らせる。
 export function setupMenu(apply: (rebuild: boolean) => void) {
+    const modes = makeChoices('mode', '#modes', (mode) => save({ ...settings, mode }));
     const courses = makeChoices('course', '#courses', (course) => save({ ...settings, course }));
     const levels = makeChoices('level', '#levels', (level) => save({ ...settings, level }));
     function highlight() {
+        modes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === settings.mode)));
+        document.querySelector<HTMLElement>('#level-title')!.hidden = solo();
+        document.querySelector<HTMLElement>('#levels')!.hidden = solo();
+        document.querySelector<HTMLElement>('#trial-note')!.hidden = !solo();
         courses.forEach((button, course) => {
             button.setAttribute('aria-pressed', String(settings.course === course));
             const meters = makePath({ ...settings, course }).getLength();
@@ -112,17 +117,27 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
         for (const name of options[field]) select.add(new Option(name));
         select.onchange = () => {
             draft[field] = select.selectedIndex;
-            previewCourse(draft);
+            refreshDialog();
         };
         label.append(select);
         form.querySelector('.fields')!.append(label);
         return select;
     });
 
+    // タイムアタックに関係しない項目は隠し、レースに戻したら前の選択を復元する。
+    function refreshDialog() {
+        controls.forEach((select, i) => {
+            const racingOnly = ['level', 'opponents', 'items', 'obstacles'].includes(fields[i]);
+            select.parentElement!.hidden = draft.mode === 1 && racingOnly;
+        });
+        form.querySelector<HTMLElement>('.legend')!.hidden = draft.mode === 1;
+        previewCourse(draft);
+    }
+
     document.querySelector<HTMLButtonElement>('#setup')!.onclick = () => {
         Object.assign(draft, settings);
         controls.forEach((select, i) => (select.selectedIndex = settings[fields[i]]));
-        previewCourse(draft);
+        refreshDialog();
         dialog.showModal();
     };
     dialog.querySelector('button')!.onclick = () => dialog.close();

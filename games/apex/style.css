@@ -656,3 +656,67 @@ main:has(#quick:not([hidden])) h1 {
         bottom: 22%;
     }
 }
+
+#modes {
+    display: flex;
+    gap: 7px;
+}
+#quick #modes button {
+    font-size: clamp(13px, 1.15vw, 17px);
+}
+#quick #levels button:last-child {
+    color: #ff9c92;
+}
+#quick #levels button:last-child[aria-pressed='true'] {
+    background: #a81036;
+    color: white;
+    border-color: #ff8292;
+}
+#trial-note {
+    margin-top: 12px;
+    padding: 8px 12px;
+    font-size: 13px;
+    background: #071421cc;
+    border-left: 3px solid #65f6ff;
+    line-height: 1.6;
+}
+#rank.trial {
+    font-size: clamp(14px, 1.7vw, 24px);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+#info {
+    font-variant-numeric: tabular-nums;
+}
+@media (min-aspect-ratio: 4/5) and (min-height: 581px) and (max-height: 740px) {
+    main:has(#quick:not([hidden])) h1 {
+        font-size: 9vh;
+    }
+    .row-title {
+        margin-top: 1vh;
+    }
+    .actions {
+        margin-top: 1.6vh;
+    }
+}
+@media (max-height: 430px) {
+    #courses canvas {
+        height: 27px;
+    }
+    #trial-note {
+        margin-top: 6px;
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+    #quick button {
+        padding: 3px 0;
+    }
+    .actions {
+        margin-top: 9px;
+    }
+    #start,
+    #setup {
+        min-height: 36px;
+        height: 36px;
+    }
+}
