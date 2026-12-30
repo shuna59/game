@@ -20,47 +20,39 @@
             <div class="label"><i></i> COASTAL CIRCUIT</div>
             <h1>APEX<br /><em>RUSH</em></h1>
             <div id="quick">
-                <div class="drive-options">
+                <h2 id="step-title" aria-live="polite"></h2>
+                <div id="mode-step">
                     <div id="modes" role="group" aria-label="モード選択"></div>
+                    <div id="mode-note"></div>
                     <button id="auto-accel" aria-label="自動アクセル" hidden>自動アクセル <b></b></button>
                 </div>
-                <div class="row-title">コース選択 <span id="summary"></span></div>
-                <div id="courses" role="group" aria-label="コース選択"></div>
-                <div id="level-title" class="row-title">CPの強さ</div>
-                <div id="trial-note" hidden>
-                    単独走行・アイテムと障害物なし<br />ドリフトを決めて3周の最速タイムを狙おう
+                <div id="course-step" hidden>
+                    <div id="courses" role="group" aria-label="コース選択"></div>
+                    <div class="fields">
+                        <label>長さ<select name="scale"></select></label>
+                        <label>道幅<select name="width"></select></label>
+                    </div>
                 </div>
-                <div id="levels" role="group" aria-label="CPの強さ"></div>
+                <div id="race-step" hidden>
+                    <div class="row-title">CPの強さ</div>
+                    <div id="levels" role="group" aria-label="CPの強さ"></div>
+                    <div class="fields">
+                        <label>CPの台数<select name="opponents"></select></label>
+                        <label>障害物<select name="obstacles"></select></label>
+                        <label>アイテム<select name="items"></select></label>
+                    </div>
+                    <div class="legend">ターボで2.4秒加速。シールドは8秒間に1回、障害物を防ぎます。<br />
+                        オイルでスピン、対向車で押し戻され、移動バリケードで減速します。</div>
+                </div>
+                <div id="summary" hidden></div>
             </div>
             <p id="info"></p>
             <div class="actions">
                 <button id="start"><span>レース開始</span><b>❯❯</b></button>
-                <button id="setup">詳細設定</button>
+                <button id="setup" hidden>戻る</button>
             </div>
             <div id="best"></div>
         </main>
-        <dialog aria-labelledby="settings-title">
-            <form>
-                <div class="heading">
-                    <h2 id="settings-title"><i></i> レース設定</h2>
-                    <button type="button" aria-label="キャンセル">×</button>
-                </div>
-                <div class="setup-grid">
-                    <div class="preview">
-                        <canvas width="380" height="300"></canvas>
-                        <output></output>
-                    </div>
-                    <div class="fields"></div>
-                </div>
-                <div class="legend">
-                    <span>金の矢印で2.4秒加速。青い六角形は8秒間に1回、障害物を防ぎます。</span>
-                    <span
-                        >紫のオイルでスピン、黄色い対向車で押し戻され、一瞬操作できなくなります。横に動く柵は減速だけです。</span
-                    >
-                </div>
-                <button type="submit">決定　❯</button>
-            </form>
-        </dialog>
         <footer>
             <span id="manual-hint"><kbd>↑</kbd> 加速</span><span id="auto-hint" hidden>自動アクセル ON</span><span><kbd>↓</kbd> ブレーキ</span
             ><span><kbd>←</kbd><kbd>→</kbd> ステアリング</span

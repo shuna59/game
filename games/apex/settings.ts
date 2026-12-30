@@ -44,13 +44,13 @@ try {
 
 // 画面の幅だけで判定すると、PCで窓を狭くしたときにも自動で加速してしまう。
 export const touch = matchMedia('(pointer: coarse)').matches;
-export let autoAccel = touch;
+export let autoAccel = true;
 
 // 操作方法を変えても同じ自己ベストを使えるよう、レース条件とは別に保存する。
 try {
-    if (!touch) autoAccel = localStorage.getItem('apexAutoAccel') === 'on';
+    if (!touch) autoAccel = localStorage.getItem('apexAutoAccel') !== 'off';
 } catch {
-    // 保存した設定を読めないPCでは、キーを押して加速する。
+    // 保存した設定を読めないときも、初回と同じ自動加速で始める。
 }
 
 // PCの切り替えボタンを押すと、次のレースから加速方法が変わる。

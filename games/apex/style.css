@@ -289,112 +289,49 @@ strong {
     color: #6efaff;
     font-size: 16px;
 }
-dialog,
-dialog * {
-    touch-action: auto;
-}
-dialog {
-    color: white;
-    background: #0b182a;
-    width: min(660px, 94vw);
-    padding: clamp(16px, 3vw, 32px);
-    border: 1px solid #526075;
-    border-radius: 16px;
-    max-height: 92dvh;
-}
-dialog::backdrop {
-    background: #030814bd;
-    backdrop-filter: blur(8px);
-}
-.heading,
-.heading h2,
-.fields label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.heading h2 {
-    margin: 0;
-    font-size: 22px;
-    gap: 16px;
-}
-.heading button {
-    background: transparent;
-    font-size: 28px;
-}
-.setup-grid {
-    display: grid;
-    grid-template-columns: 38% 1fr;
-    gap: 24px;
-    margin: 22px 0;
-}
-.preview {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 18px;
-    background:
-        repeating-linear-gradient(#465b722f 0 1px, transparent 1px 20px),
-        repeating-linear-gradient(90deg, #465b722f 0 1px, transparent 1px 20px), #111f35;
-    border-radius: 10px;
-}
-.preview canvas {
-    width: 95%;
-}
-.preview output {
-    font: bold italic 21px system-ui;
+/* レースの準備では、今選ぶ項目だけを見せる。 */
+#step-title {
+    margin: 1.5vh 0;
+    border-left: 4px solid #ff6829;
+    padding-left: 12px;
+    font-size: clamp(17px, 2.4vh, 24px);
 }
 .fields {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    gap: 10px;
+    margin: 12px 0;
 }
 .fields label {
-    font-size: 14px;
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    color: #d8e7fc;
 }
 .fields select {
-    width: 66%;
-    min-height: 38px;
-    padding: 4px 7px;
-    border: 1px solid #41566c;
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    touch-action: auto;
+    min-height: 40px;
+    padding: 4px;
+    border: 1px solid #6c8099;
     border-radius: 6px;
     font: inherit;
     color: white;
-    background: #1b2d44;
+    background: #14263f;
 }
 .legend {
-    font-size: 13px;
-    line-height: 1.75;
-    color: #c5d1e0;
-}
-.legend span {
-    display: block;
-}
-dialog button[type='submit'] {
-    margin-top: 16px;
-    background: #ff5820;
-    border-radius: 6px;
-    width: 100%;
-    padding: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #d8e7fc;
 }
 @media (max-width: 600px) {
-    .setup-grid {
-        grid-template-columns: 1fr;
-        gap: 12px;
-        margin: 10px 0;
-    }
-    .preview {
-        grid-template-columns: 1fr 1fr;
-        gap: 0;
-    }
-    .preview canvas {
-        height: 96px;
-        width: auto;
-    }
-    #setup {
-        width: 200px;
-    }
-    #info {
-        margin-bottom: 12px;
+    #info { margin-bottom: 12px; }
+    #race-step .fields { display: grid; gap: 6px; }
+    #race-step label {
+        display: grid;
+        grid-template-columns: 32% 1fr;
+        align-items: center;
     }
 }
 @media (max-height: 560px) {
@@ -415,7 +352,7 @@ dialog button[type='submit'] {
     }
 }
 
-/* 最初の画面でコースと相手を見比べる。選択中はオレンジの枠で示す。 */
+/* 選択中のボタンはオレンジの枠で示す。 */
 main {
     left: 6%;
     width: clamp(390px, 40vw, 530px);
@@ -457,20 +394,15 @@ main:has(#quick:not([hidden])) h1 {
     border-color: #ff8e50;
     box-shadow: inset 0 0 0 1px #ff7b36;
 }
-.drive-options,
 #courses {
     display: grid;
     gap: 7px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-#modes {
-    grid-column: span 2;
-}
-.drive-options:has(#auto-accel[hidden]) #modes {
-    grid-column: 1 / -1;
-}
 #quick #auto-accel {
-    font-size: clamp(11px, 1vw, 14px);
+    margin-top: 14px;
+    font-size: 14px;
+    padding: 10px 16px;
 }
 #auto-accel b {
     display: inline-block;
@@ -677,6 +609,7 @@ main:has(#quick:not([hidden])) h1 {
     gap: 7px;
 }
 #quick #modes button {
+    padding: 15px 0;
     font-size: clamp(13px, 1.15vw, 17px);
 }
 #quick #levels button:last-child {
@@ -687,7 +620,7 @@ main:has(#quick:not([hidden])) h1 {
     color: white;
     border-color: #ff8292;
 }
-#trial-note {
+#mode-note {
     margin-top: 12px;
     padding: 8px 12px;
     font-size: 13px;
@@ -712,7 +645,7 @@ main:has(#quick:not([hidden])) h1 {
     }
 }
 @media (max-height: 430px) {
-    #trial-note {
+    #mode-note {
         margin-top: 6px;
         padding: 4px 8px;
         font-size: 11px;
@@ -762,4 +695,31 @@ main:has(#quick:not([hidden])) h1 {
 @media (max-width: 700px) {
     footer { display: none; }
     #quick #auto-accel, #quick #modes button { font-size: clamp(9px, 2.7vw, 12px); }
+}
+
+
+/* 横持ちではコースと選択欄の間隔を縮め、下のボタンまで画面に収める。 */
+@media (max-height: 580px) and (min-aspect-ratio: 4/5) {
+    main:has(#quick:not([hidden])) { width: min(68vw, 460px); top: 56%; }
+    #step-title { font-size: 15px; margin: 5px 0; }
+    .fields, #race-step .fields { display: flex; margin: 6px 0; gap: 6px; }
+    #race-step label { display: block; }
+    .fields label, .legend, #summary { font-size: 11px; }
+    .fields select { min-height: 30px; margin-top: 2px; }
+    #quick #modes button { padding: 10px 0; }
+    #quick #auto-accel { margin-top: 8px; }
+}
+@media (max-height: 370px) and (min-aspect-ratio: 4/5) {
+    #step-title, .row-title { margin: 2px 0; font-size: 13px; }
+    .legend { line-height: 1.25; }
+    .fields, #race-step .fields { margin: 3px 0; }
+    .actions { margin-top: 5px; }
+}
+@media (max-height: 660px) and (max-aspect-ratio: 4/5) {
+    main:has(#quick:not([hidden])) h1 { font-size: 9vw; }
+    #step-title { margin: 6px 0; }
+    #courses canvas { height: 30px; }
+    #summary, .legend { font-size: 11px; }
+    .fields, #race-step .fields { margin: 6px 0; gap: 4px; }
+    .fields select { min-height: 34px; }
 }

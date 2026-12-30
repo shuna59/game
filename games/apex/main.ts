@@ -85,19 +85,17 @@ let best = 0;
 const splits: number[] = [];
 // 変更後の条件に合う自己ベストだけを表示する。
 function showMenu() {
-    ui('#setup').textContent = '詳細設定';
     best = 0;
     try {
         best = Number(localStorage.getItem(bestKey())) || 0;
     } catch {}
     showBest();
     title.innerHTML = 'APEX<br><em>RUSH</em>';
-    ui('#start span').textContent = solo() ? '計測開始' : 'レース開始';
     ui('#quick').hidden = false;
     info.textContent = '';
     ui('#rank').classList.toggle('trial', solo());
     ui('#summary').textContent =
-        options.width[settings.width] + '　/　' + LAP_COUNT + '周　/　' + racers.length + '台';
+        options.course[settings.course] + '　/　' + Math.round(length) + ' m × ' + LAP_COUNT + '周　/　' + racers.length + '台';
 }
 function showBest() {
     ui('#best').textContent = best ? 'BEST　' + fmt(best) : '';
@@ -146,7 +144,11 @@ function begin() {
     panel(false);
     start.blur();
 }
-start.onclick = begin;
+// 設定の途中では次の画面へ進み、最後の画面や一時停止中なら走り始める。
+start.onclick = () => {
+    if (state === 'menu' && nextStep()) return;
+    begin();
+};
 
 // 走行中だけ一時停止できる。再開したときに曲がり続けないよう、押していたキーを忘れる。
 function stop() {
@@ -155,6 +157,7 @@ function stop() {
     dirty = true;
     panel(true);
     ui('#quick').hidden = true;
+    ui('#setup').hidden = false;
     keys.clear();
     title.innerHTML = 'PIT<br><em>STOP</em>';
     info.textContent = '一時停止中';
@@ -169,6 +172,7 @@ function finish() {
     dirty = true;
     panel(true);
     ui('#quick').hidden = true;
+    ui('#setup').hidden = false;
     keys.clear();
     beep(990);
     const record = !best || elapsed < best;
@@ -190,7 +194,7 @@ function finish() {
         info.textContent = 'FINISH　' + fmt(elapsed);
     }
     ui('#start span').textContent = 'もう一度';
-    ui('#setup').textContent = '詳細設定';
+    ui('#setup').textContent = '設定を変更';
 }
 
 // 「2」で押し始めたときだけ発進の準備をする。キーの自動連打で早押しが成功するのを防ぐ。
@@ -218,7 +222,7 @@ const codes: Record<string, string> = {
 };
 addEventListener('keydown', (e) => {
     // 設定を選んでいる間は矢印や決定キーをブラウザの通常の操作に使う。
-    if (document.querySelector('dialog')!.open) return;
+    if (e.target instanceof HTMLSelectElement) return;
     if (!hud.hidden && e.code === 'Space') e.preventDefault();
     else if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
     if (e.code === 'Escape' && !e.repeat) {
@@ -226,7 +230,7 @@ addEventListener('keydown', (e) => {
         else stop();
     }
     if (e.code === 'Enter' && !e.repeat && !ui('main').hidden) {
-        begin();
+        start.click();
         return;
     }
     const key = codes[e.code] || e.code;
@@ -265,7 +269,7 @@ function buildMap() {
 let route = buildMap();
 
 // 設定の決定から、道、景色、出場車、地図の順に作り直してスタート前に戻る。
-setupMenu((rebuild) => {
+const nextStep = setupMenu((rebuild) => {
     if (rebuild) {
         rebuildTrack();
         rebuildWorld();
