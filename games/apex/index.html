@@ -24,7 +24,11 @@
                 <div id="mode-step">
                     <div id="modes" role="group" aria-label="モード選択"></div>
                     <div id="mode-note"></div>
-                    <button id="auto-accel" aria-label="自動アクセル" hidden>自動アクセル <b></b></button>
+                    <div class="controls">
+                        <button id="touch-toggle" aria-label="タッチ操作">タッチ操作 <b></b></button>
+                        <button id="auto-accel" aria-label="自動アクセル">自動アクセル <b></b></button>
+                        <span id="touch-hint" hidden>自動アクセル ON</span>
+                    </div>
                 </div>
                 <div id="course-step" hidden>
                     <div id="courses" role="group" aria-label="コース選択"></div>

@@ -1,5 +1,5 @@
 // レースの準備をモード、コース、対戦条件の順に進める。入口は setupMenu。
-import { solo, options, settings, touch, autoAccel, toggleAutoAccel, type Setting } from './settings';
+import { solo, options, settings, touch, usesAutoAccel, toggleTouch, toggleAutoAccel, type Setting } from './settings';
 import { makePath } from './track';
 import { Vector3 } from 'three';
 
@@ -59,20 +59,35 @@ function makeChoices(field: 'mode' | 'course' | 'level', container: string, choo
 
 // ボタンや選択欄を準備し、「次へ」を押したときの処理を返す。
 export function setupMenu(apply: (rebuild: boolean) => void) {
-    // スマホは常に自動加速。PCではボタンと画面下の操作説明を一緒に切り替える。
+    const touchButton = document.querySelector<HTMLButtonElement>('#touch-toggle')!;
     const accelButton = document.querySelector<HTMLButtonElement>('#auto-accel')!;
-    function showAccelMode() {
+
+    // 同じ設定を使って、レース中の操作パネルとメニューの説明を切り替える。
+    function showControls() {
+        document.body.classList.toggle('touch-controls', touch);
+        touchButton.setAttribute('aria-pressed', String(touch));
+        touchButton.querySelector('b')!.textContent = touch ? 'ON' : 'OFF';
+
+        // タッチ操作中は自動加速が固定なので、切り替えボタンの代わりに説明を出す。
+        const autoAccel = usesAutoAccel();
+        accelButton.hidden = touch;
+        document.querySelector<HTMLElement>('#touch-hint')!.hidden = !touch;
         accelButton.setAttribute('aria-pressed', String(autoAccel));
         accelButton.querySelector('b')!.textContent = autoAccel ? 'ON' : 'OFF';
         document.querySelector<HTMLElement>('#manual-hint')!.hidden = autoAccel;
         document.querySelector<HTMLElement>('#auto-hint')!.hidden = !autoAccel;
     }
-    accelButton.hidden = touch;
+
+    // 操作方法を選び直したら、画面にもすぐに反映する。
+    touchButton.onclick = () => {
+        toggleTouch();
+        showControls();
+    };
     accelButton.onclick = () => {
         toggleAutoAccel();
-        showAccelMode();
+        showControls();
     };
-    showAccelMode();
+    showControls();
 
     const modes = makeChoices('mode', '#modes', (id) => choose('mode', id));
     const courses = makeChoices('course', '#courses', (id) => choose('course', id));

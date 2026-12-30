@@ -209,17 +209,8 @@ strong {
 #touch button.active {
     background: #ff5820;
 }
-@media (pointer: coarse) {
-    #touch {
-        display: flex;
-    }
-    footer {
-        display: none;
-    }
-    #map,
-    #meter {
-        bottom: calc(6vh + 64px);
-    }
+.touch-controls footer {
+    display: none;
 }
 @media (max-aspect-ratio: 4/5) {
     main {
@@ -399,12 +390,24 @@ main:has(#quick:not([hidden])) h1 {
     gap: 7px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-#quick #auto-accel {
+.controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 7px;
     margin-top: 14px;
-    font-size: 14px;
-    padding: 10px 16px;
 }
-#auto-accel b {
+#quick .controls button,
+#touch-hint {
+    font-size: clamp(12px, 1.1vw, 15px);
+    min-height: 44px;
+}
+#touch-hint {
+    display: grid;
+    place-items: center;
+    color: #d8e7fc;
+}
+.controls b {
     display: inline-block;
     min-width: 2.3em;
 }
@@ -581,18 +584,18 @@ main:has(#quick:not([hidden])) h1 {
     top: calc(13vh + clamp(54px, 7vw, 112px));
     font: 800 14px system-ui;
 }
-@media (pointer: coarse) {
-    #touch {
-        bottom: max(2vh, env(safe-area-inset-bottom));
-    }
-    #map,
-    #meter {
-        bottom: calc(104px + 3vh);
-    }
-    #feedback {
-        bottom: calc(146px + 5vh);
-        font-size: 18px;
-    }
+/* PCでもタッチ操作を選んだら、地図と速度計を指の届く範囲から上に移す。 */
+.touch-controls #touch {
+    display: flex;
+    bottom: max(2vh, env(safe-area-inset-bottom));
+}
+.touch-controls #map,
+.touch-controls #meter {
+    bottom: calc(104px + 3vh);
+}
+.touch-controls #feedback {
+    bottom: calc(146px + 5vh);
+    font-size: 18px;
 }
 @media (max-height: 500px) {
     #weather {
@@ -690,11 +693,11 @@ main:has(#quick:not([hidden])) h1 {
     #courses canvas { height: 22px; }
     #courses small { display: none; }
     #courses { gap: 4px; }
-    #quick #modes button, #quick #auto-accel { font-size: 11px; }
+    #quick #modes button { font-size: 11px; }
 }
 @media (max-width: 700px) {
     footer { display: none; }
-    #quick #auto-accel, #quick #modes button { font-size: clamp(9px, 2.7vw, 12px); }
+    #quick #modes button { font-size: clamp(9px, 2.7vw, 12px); }
 }
 
 
@@ -707,7 +710,7 @@ main:has(#quick:not([hidden])) h1 {
     .fields label, .legend, #summary { font-size: 11px; }
     .fields select { min-height: 30px; margin-top: 2px; }
     #quick #modes button { padding: 10px 0; }
-    #quick #auto-accel { margin-top: 8px; }
+    .controls { margin-top: 8px; }
 }
 @media (max-height: 370px) and (min-aspect-ratio: 4/5) {
     #step-title, .row-title { margin: 2px 0; font-size: 13px; }

@@ -42,25 +42,41 @@ try {
     /* 保存できないブラウザでも最初の設定で遊べる。 */
 }
 
-// 画面の幅だけで判定すると、PCで窓を狭くしたときにも自動で加速してしまう。
-export const touch = matchMedia('(pointer: coarse)').matches;
-export let autoAccel = true;
-
-// 操作方法を変えても同じ自己ベストを使えるよう、レース条件とは別に保存する。
+// 初回は主に指で操作する端末でタッチ操作を有効にし、次回からは自分で選んだ設定を使う。
+export let touch = matchMedia('(pointer: coarse)').matches;
+let keyboardAutoAccel = true;
 try {
-    if (!touch) autoAccel = localStorage.getItem('apexAutoAccel') !== 'off';
+    const savedTouch = localStorage.getItem('apexTouch');
+    if (savedTouch !== null) touch = savedTouch === 'on';
+    keyboardAutoAccel = localStorage.getItem('apexAutoAccel') !== 'off';
 } catch {
-    // 保存した設定を読めないときも、初回と同じ自動加速で始める。
+    // 読み込めないときは初回の設定で遊べる。
 }
 
-// PCの切り替えボタンを押すと、次のレースから加速方法が変わる。
-export function toggleAutoAccel() {
-    autoAccel = !autoAccel;
+// タッチ操作にはアクセルボタンがないので、キーボード用の設定を残したまま自動で加速する。
+export function usesAutoAccel() {
+    return touch || keyboardAutoAccel;
+}
+
+// 操作方法を変えても自己ベストが共通になるように、レース条件とは別に保存する。
+function saveControl(key: string, enabled: boolean) {
     try {
-        localStorage.setItem('apexAutoAccel', autoAccel ? 'on' : 'off');
+        localStorage.setItem(key, enabled ? 'on' : 'off');
     } catch {
-        // 保存できなくても、この画面を開いている間は設定を使える。
+        // 保存できなくても、今の画面では選んだ設定を使える。
     }
+}
+
+// モード選択画面のボタンで、レース中のタッチ操作パネルを出すか決める。
+export function toggleTouch() {
+    touch = !touch;
+    saveControl('apexTouch', touch);
+}
+
+// キーボードでアクセルを押し続けなくても加速するかを切り替える。
+export function toggleAutoAccel() {
+    keyboardAutoAccel = !keyboardAutoAccel;
+    saveControl('apexAutoAccel', keyboardAutoAccel);
 }
 
 export function solo() {

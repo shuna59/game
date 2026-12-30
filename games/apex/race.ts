@@ -16,7 +16,7 @@ import {
 } from './track';
 
 import { steering } from './steering';
-import { solo, settings, opponents, autoAccel } from './settings';
+import { solo, settings, opponents, usesAutoAccel } from './settings';
 
 // ゲージを32%より多くためてからドリフトを終えると加速できる。
 export const BOOST_THRESHOLD = 0.32;
@@ -88,7 +88,7 @@ export const keys = new Set<string>();
 function playerControls() {
     const left = keys.has('ArrowLeft') ? 1 : 0;
     const right = keys.has('ArrowRight') ? 1 : 0;
-    const throttle = autoAccel || keys.has('ArrowUp');
+    const throttle = usesAutoAccel() || keys.has('ArrowUp');
     let power = throttle ? 12 : -2.9;
     if (keys.has('ArrowDown')) power = -21;
     return { input: clamp(right - left + steering, -1, 1), power, drift: keys.has('Space') };
