@@ -1,7 +1,10 @@
 // レース設定の候補と、今選んでいる値をまとめる。変更した値は次に開いたときも使える。
 export const options = {
     mode: ['CPレース', 'タイムアタック'],
-    course: ['サンセット・コーブ', 'スカイ・ストレート', 'パイン・スラローム'],
+    course: [
+        'サンセット・コーブ', 'スカイ・ストレート', 'パイン・スラローム',
+        'ブルー・オーバル', 'リバー・ウェーブ', 'ツイン・ヘアピン',
+    ],
     scale: ['標準 ×1', 'ロング ×1.35', '耐久 ×1.65'],
     width: ['17 m', '22 m', '28 m'],
     opponents: ['5台', '8台', '11台'],
@@ -37,6 +40,27 @@ try {
     }
 } catch {
     /* 保存できないブラウザでも最初の設定で遊べる。 */
+}
+
+// 画面の幅だけで判定すると、PCで窓を狭くしたときにも自動で加速してしまう。
+export const touch = matchMedia('(pointer: coarse)').matches;
+export let autoAccel = touch;
+
+// 操作方法を変えても同じ自己ベストを使えるよう、レース条件とは別に保存する。
+try {
+    if (!touch) autoAccel = localStorage.getItem('apexAutoAccel') === 'on';
+} catch {
+    // 保存した設定を読めないPCでは、キーを押して加速する。
+}
+
+// PCの切り替えボタンを押すと、次のレースから加速方法が変わる。
+export function toggleAutoAccel() {
+    autoAccel = !autoAccel;
+    try {
+        localStorage.setItem('apexAutoAccel', autoAccel ? 'on' : 'off');
+    } catch {
+        // 保存できなくても、この画面を開いている間は設定を使える。
+    }
 }
 
 export function solo() {

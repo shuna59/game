@@ -1,5 +1,5 @@
 // レース設定を開き、変更後の道の形と距離を表示する。決定するまでは走行中の設定を変えない。
-import { solo, fields, options, settings, type Settings } from './settings';
+import { solo, fields, options, settings, touch, autoAccel, toggleAutoAccel, type Settings } from './settings';
 import { makePath } from './track';
 import { Vector3 } from 'three';
 
@@ -51,7 +51,7 @@ function previewCourse(draft: Settings) {
         '1周 ' + Math.round(path.getLength()).toLocaleString('ja-JP') + ' m';
 }
 
-// 最初の画面には3コースを並べる。地図と距離を同時に見て選べるようにする。
+// 最初の画面にコースを並べる。地図と距離を同時に見て選べるようにする。
 function makeChoices(field: 'mode' | 'course' | 'level', container: string, choose: (id: number) => void) {
     return options[field].map((name, id) => {
         const button = document.createElement('button');
@@ -77,6 +77,21 @@ function makeChoices(field: 'mode' | 'course' | 'level', container: string, choo
 
 // 詳細設定と最初の画面のどちらで選んでも、同じ設定を保存して選択中のボタンを光らせる。
 export function setupMenu(apply: (rebuild: boolean) => void) {
+    // スマホは常に自動加速。PCではボタンと画面下の操作説明を一緒に切り替える。
+    const accelButton = document.querySelector<HTMLButtonElement>('#auto-accel')!;
+    function showAccelMode() {
+        accelButton.setAttribute('aria-pressed', String(autoAccel));
+        accelButton.querySelector('b')!.textContent = autoAccel ? 'ON' : 'OFF';
+        document.querySelector<HTMLElement>('#manual-hint')!.hidden = autoAccel;
+        document.querySelector<HTMLElement>('#auto-hint')!.hidden = !autoAccel;
+    }
+    accelButton.hidden = touch;
+    accelButton.onclick = () => {
+        toggleAutoAccel();
+        showAccelMode();
+    };
+    showAccelMode();
+
     const modes = makeChoices('mode', '#modes', (mode) => save({ ...settings, mode }));
     const courses = makeChoices('course', '#courses', (course) => save({ ...settings, course }));
     const levels = makeChoices('level', '#levels', (level) => save({ ...settings, level }));

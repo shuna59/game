@@ -16,7 +16,7 @@ import {
 } from './track';
 
 import { steering } from './steering';
-import { solo, settings, opponents } from './settings';
+import { solo, settings, opponents, autoAccel } from './settings';
 
 // ゲージを32%より多くためてからドリフトを終えると加速できる。
 export const BOOST_THRESHOLD = 0.32;
@@ -83,13 +83,12 @@ export function reset() {
 reset();
 export const order = () => [...racers].sort((a, b) => b.s - a.s);
 export const keys = new Set<string>();
-export const touch = matchMedia('(pointer:coarse),(max-width:700px)').matches;
 
 // 左右を同時に押すと入力は0になる。自動加速中でもブレーキを優先する。
 function playerControls() {
     const left = keys.has('ArrowLeft') ? 1 : 0;
     const right = keys.has('ArrowRight') ? 1 : 0;
-    const throttle = touch || keys.has('ArrowUp');
+    const throttle = autoAccel || keys.has('ArrowUp');
     let power = throttle ? 12 : -2.9;
     if (keys.has('ArrowDown')) power = -21;
     return { input: clamp(right - left + steering, -1, 1), power, drift: keys.has('Space') };

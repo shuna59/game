@@ -6,7 +6,7 @@ import { beep, enableSound, gateSound, updateSound } from './sound';
 import { crashSparks, addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
 import { setupMenu, mapRoute } from './menu';
-import { solo, settings, options, bestKey } from './settings';
+import { solo, settings, options, bestKey, touch, autoAccel } from './settings';
 import { length, track, clamp, rebuildTrack } from './track';
 import * as T from 'three';
 import { scene, sky, sunlight, clock, rebuildWorld, changeWeather, particles } from './world';
@@ -21,7 +21,6 @@ import {
     reset,
     player,
     step,
-    touch,
     BOOST_THRESHOLD,
     LAP_COUNT,
 } from './race';
@@ -360,7 +359,7 @@ function showSignal() {
         else if (number === 3) hint = '「2」で ' + key + ' を長押ししてダッシュ';
         else if (number === 2)
             hint = keys.has('Space') ? '離して今すぐ押し直そう！' : '今だ！ ' + key + ' を長押し';
-        else hint = touch ? '自動加速でスタート' : '↑ でアクセル';
+        else hint = autoAccel ? '自動加速でスタート' : '↑ でアクセル';
     }
     ui('#launchHint').textContent = hint;
 }

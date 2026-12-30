@@ -20,7 +20,10 @@
             <div class="label"><i></i> COASTAL CIRCUIT</div>
             <h1>APEX<br /><em>RUSH</em></h1>
             <div id="quick">
-                <div id="modes" role="group" aria-label="モード選択"></div>
+                <div class="drive-options">
+                    <div id="modes" role="group" aria-label="モード選択"></div>
+                    <button id="auto-accel" aria-label="自動アクセル" hidden>自動アクセル <b></b></button>
+                </div>
                 <div class="row-title">コース選択 <span id="summary"></span></div>
                 <div id="courses" role="group" aria-label="コース選択"></div>
                 <div id="level-title" class="row-title">CPの強さ</div>
@@ -59,7 +62,7 @@
             </form>
         </dialog>
         <footer>
-            <span><kbd>↑</kbd> 加速</span><span><kbd>↓</kbd> ブレーキ</span
+            <span id="manual-hint"><kbd>↑</kbd> 加速</span><span id="auto-hint" hidden>自動アクセル ON</span><span><kbd>↓</kbd> ブレーキ</span
             ><span><kbd>←</kbd><kbd>→</kbd> ステアリング</span
             ><span><kbd>SPACE</kbd> ドリフト → 離してブースト</span>
         </footer>
