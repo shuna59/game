@@ -701,19 +701,16 @@ canvas#tetris {
 .touch-controls .virtual-pad {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: clamp(14px, 7vw, 34px);
-    row-gap: 5px;
+    grid-template-columns: 3fr 1.35fr;
+    column-gap: clamp(14px, 5vw, 28px);
+    row-gap: 18px;
     touch-action: none;
     -webkit-touch-callout: none;
 }
-.pad-cluster {
+.pad-movement {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
-}
-.pad-wide {
-    grid-column: 1 / -1;
 }
 .pad-utility {
     display: flex;
@@ -722,7 +719,7 @@ canvas#tetris {
 }
 .virtual-pad button {
     min-width: 0;
-    min-height: 46px;
+    min-height: 68px;
     padding: 2px 4px;
     border: 1px solid #67717e;
     border-radius: 8px;
@@ -739,7 +736,12 @@ canvas#tetris {
     padding-inline: 12px;
     font-size: 12px;
 }
-.virtual-pad .hard-drop-control {
+.virtual-pad .rotate-control {
+    border-color: #71b7ff;
+    background: #214e87;
+    font-size: 18px;
+}
+.virtual-pad .pad-utility .hard-drop-control {
     border-color: #189b68;
     background: #195440;
     font-size: 14px;
@@ -755,7 +757,7 @@ canvas#tetris {
 
 @media (orientation: landscape) and (min-width: 530px) {
     .touch-controls {
-        --board-width: min(420px, max(148px, calc((100dvh - 105px) * 0.6)));
+        --board-width: min(420px, max(128px, calc((100dvh - 105px) * 0.6)));
         --landscape-columns: minmax(94px, 1fr) 45px var(--board-width) 45px minmax(94px, 1fr);
     }
     .touch-controls .main-layout {
@@ -785,11 +787,12 @@ canvas#tetris {
         pointer-events: none;
     }
     .touch-controls .pad-utility { display: contents; }
-    .touch-controls .pad-utility button { grid-row: 1; }
-    .touch-controls .pad-cluster { grid-row: 2; }
-    .touch-controls .pad-movement,
-    .touch-controls [data-control="KeyC"] { grid-column: 1; }
-    .touch-controls .pad-actions,
-    .touch-controls #pad-pause { grid-column: 5; }
+    /* 横持ちでは盤面の両側に分け、下段の高さをそろえる。 */
+    .touch-controls .hard-drop-control { grid-area: 1 / 1; }
+    .touch-controls [data-control="KeyC"] { grid-area: 2 / 1; }
+    .touch-controls #pad-pause { grid-area: 1 / 5; }
+    .touch-controls .pad-movement { grid-area: 3 / 1; }
+    .touch-controls .rotate-control { grid-area: 3 / 5; }
+    .touch-controls .pad-utility button { padding-inline: 4px; }
     .touch-controls .virtual-pad button { pointer-events: auto; }
 }

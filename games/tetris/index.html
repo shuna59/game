@@ -133,20 +133,18 @@
         </div>
 
         <div class="virtual-pad" id="virtual-pad" role="group" aria-label="バーチャルパッド">
+            <!-- 一撃落下と右回転を対角に置き、親指で押し分けやすくする。 -->
             <div class="pad-utility">
+                <button type="button" data-control="Space" class="hard-drop-control" aria-label="一撃落下">⇊ 一撃落下</button>
                 <button type="button" data-control="KeyC" aria-label="ホールド">HOLD</button>
                 <button type="button" id="pad-pause">一時停止</button>
             </div>
-            <div class="pad-cluster pad-movement">
+            <div class="pad-movement">
                 <button type="button" data-control="ArrowLeft" aria-label="左へ移動">←</button>
+                <button type="button" data-control="ArrowDown" aria-label="ゆっくり落下">↓</button>
                 <button type="button" data-control="ArrowRight" aria-label="右へ移動">→</button>
-                <button type="button" data-control="ArrowDown" class="pad-wide" aria-label="ゆっくり落下">↓</button>
             </div>
-            <div class="pad-cluster pad-actions">
-                <button type="button" data-control="KeyZ" aria-label="左回転">↶</button>
-                <button type="button" data-control="ArrowUp" aria-label="右回転">↷</button>
-                <button type="button" data-control="Space" class="pad-wide hard-drop-control" aria-label="一撃落下">⇊ 一撃落下</button>
-            </div>
+            <button type="button" data-control="ArrowUp" class="rotate-control" aria-label="右回転">↷ 回転</button>
         </div>
     </div>
 
@@ -170,7 +168,9 @@
 
             <div class="help-section garbage">
                 <h4>🧱 お邪魔せり上がり</h4>
-                ラインを消さずに一定回数置くと、予告された1〜2行が下からせり上がります。ラインを消すとカウントが1〜2手戻ります。
+                ラインを消さずに置くと残り手数が1つ減り、0になると予告の行がせり上がります。<br>
+                <strong>そろえた1ラインにつき、残り手数が1手回復</strong>します。4ライン同時なら4手回復し、各モードの初期手数が上限です。<br>
+                予告されたお邪魔の行数は変わりません。宝石で追加消去した行は回復に含みません。
             </div>
 
             <div class="help-section keys">
@@ -188,8 +188,8 @@
             </div>
             <div class="help-section touch-help">
                 <h4>🎮 バーチャルパッド</h4>
-                左側の ← → で移動、↓ でゆっくり落下。長押しすると連続で動きます。<br>
-                右側の ↶ ↷ で回転、⇊ で一撃落下。HOLD でブロックを交換できます。
+                下段の ← → で移動、真ん中の ↓ でゆっくり落下。長押しすると連続で動きます。<br>
+                右下の ↷ で時計回りに回転、左上の ⇊ で一撃落下。HOLD でブロックを交換できます。
             </div>
 
             <button class="help-close-btn" id="close-help-btn">閉じる（ゲーム画面へ）</button>

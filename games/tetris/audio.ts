@@ -1,3 +1,4 @@
+// 操作やライン消去に合わせて、ブラウザで効果音とBGMを鳴らす。
 interface SafariWindow extends Window {
     webkitAudioContext?: typeof AudioContext;
 }
@@ -198,17 +199,13 @@ export const SFX = (() => {
                 masterGain.gain.setValueAtTime(volume, ctx.currentTime);
             }
         },
+        // 長押しで何度も鳴る音は、短く小さくして重なりを抑える。
         move() {
-            playTone({ freq: 420, endFreq: 520, type: 'triangle', duration: 0.045, vol: 0.18 });
+            playTone({ freq: 590, endFreq: 820, duration: 0.05, vol: 0.13 });
         },
         softDrop() {
-            playTone({ freq: 260, endFreq: 210, type: 'sine', duration: 0.035, vol: 0.14 });
+            playTone({ freq: 490, endFreq: 330, type: 'sine', duration: 0.045, vol: 0.11 });
         },
-        rotate() {
-            playTone({ freq: 380, endFreq: 740, type: 'sine', duration: 0.075, vol: 0.24 });
-            playTone({ freq: 570, endFreq: 920, type: 'triangle', duration: 0.06, delay: 0.015, vol: 0.14 });
-        },
-        // シンプルな単音の着地音に戻したサウンド
         lock() {
             playTone({ freq: 200, endFreq: 100, type: 'sine', duration: 0.07, vol: 0.24 });
         },
@@ -216,8 +213,8 @@ export const SFX = (() => {
             playTone({ freq: 260, endFreq: 95, type: 'triangle', duration: 0.085, vol: 0.28 });
         },
         hold() {
-            playTone({ freq: 440, endFreq: 330, type: 'triangle', duration: 0.06, vol: 0.22 });
-            playTone({ freq: 330, endFreq: 587, type: 'triangle', duration: 0.08, delay: 0.055, vol: 0.24 });
+            playTone({ freq: 784, endFreq: 523, duration: 0.09, vol: 0.18 });
+            playTone({ freq: 659, endFreq: 1047, duration: 0.15, delay: 0.065, vol: 0.20 });
         },
         lineClear(lines: number) {
             if (lines === 1) {

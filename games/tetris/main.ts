@@ -1,3 +1,4 @@
+// ゲームの進行と盤面の表示を担当する。ブロックが着地した後の処理は handlePieceLocked から読める。
 import { SFX } from './audio';
 import { BoardEffects } from './board-effects';
 
@@ -294,7 +295,7 @@ soundToggle.addEventListener('click', () => {
     settings.sfxEnabled = !settings.sfxEnabled;
     applyAudioSettings();
     saveSettings();
-    if (settings.sfxEnabled) SFX.rotate();
+    if (settings.sfxEnabled) SFX.move();
     soundToggle.blur();
 });
 
@@ -658,6 +659,24 @@ function processClearAndScoring(placedCells: number, isTSpin: boolean) {
     return fullRows.length;
 }
 
+// 自分でそろえた1ラインにつき、お邪魔が来るまでの手数を1手戻す。
+// 宝石で追加消去した行は含めず、予告中のお邪魔の行数も変えない。
+function recoverGarbageTurns(cleared: number) {
+    // 使った手数だけ戻せる。例えば普通モードで残り8手なら、4ライン消しても9手まで。
+    const recovered = Math.min(cleared, piecesPlacedCount);
+    if (recovered === 0) return;
+    piecesPlacedCount -= recovered;
+
+    // 画面には実際に回復した手数を表示する。
+    floatingTexts.push({
+        text: `残り手数 +${recovered}手`,
+        y: ROWS / 3,
+        alpha: 1,
+        color: '#6CFFD2',
+    });
+}
+
+// 着地したブロックを盤面に加え、消えたライン数でお邪魔の予告を更新する。
 function handlePieceLocked() {
     const placedCells = countPieceCells(player.matrix);
     const isTSpin = checkTSpin();
@@ -668,7 +687,7 @@ function handlePieceLocked() {
     const cleared = processClearAndScoring(placedCells, isTSpin);
 
     if (cleared > 0) {
-        piecesPlacedCount = Math.max(0, piecesPlacedCount - Math.min(cleared, 2));
+        recoverGarbageTurns(cleared);
     } else {
         piecesPlacedCount++;
         const cfg = GARBAGE_CONFIG[assistMode];
@@ -1333,13 +1352,16 @@ function getStandardBagPieceType(lastType: PieceType | null) {
     return pieceBag.pop()!;
 }
 
+// NEXTの末尾に追加するミノを選ぶ。すでに予告したミノは順番も形も変えない。
 function getNextPieceForQueue() {
+    const pinchAssist = (assistMode === 'easy' || assistMode === 'very_easy') && isArenaInPinch(arena);
     const lastInQueue = nextQueue.length > 0
         ? nextQueue[nextQueue.length - 1].type
         : (recentHistory.length > 0 ? recentHistory[recentHistory.length - 1] : null);
 
     let chosenType: PieceType;
     if (assistMode !== 'normal') {
+        // 先に出るミノを仮に置いて、末尾のミノが出るころの盤面を予想する。
         let simArena = cloneMatrix(arena);
         for (const qItem of nextQueue) {
             simArena = getBestPlacementForPiece(simArena, qItem.type).board;
@@ -1347,17 +1369,20 @@ function getNextPieceForQueue() {
         const combinedHistory = [...recentHistory, ...nextQueue.map(q => q.type)];
         const forbidden = lastInQueue ? [lastInQueue] : [];
 
-        let tag: DifficultyTag = 'easy_normal';
-        if (assistMode === 'very_easy') tag = 'very_easy_normal';
-        else if (assistMode === 'slightly_hard') tag = 'slightly_hard';
-        else if (assistMode === 'hard') tag = 'hard';
+        // ピンチかどうかは、今プレイヤーに見えている盤面で判定する。
+        let tag: DifficultyTag;
+        if (assistMode === 'very_easy') tag = pinchAssist ? 'very_easy_pinch' : 'very_easy_normal';
+        else if (assistMode === 'easy') tag = pinchAssist ? 'easy_pinch' : 'easy_normal';
+        else tag = assistMode;
 
         chosenType = selectBalancedSmartPiece(simArena, forbidden, combinedHistory, tag);
     } else {
         chosenType = getStandardBagPieceType(lastInQueue);
     }
 
-    const gemIndex = rollGemIndex(arena);
+    // ピンチ時の宝石の再抽選も、NEXTに表示する前に済ませる。
+    let gemIndex = rollGemIndex(arena);
+    if (pinchAssist && gemIndex < 0) gemIndex = rollGemIndex(arena);
     return { type: chosenType, gemIndex };
 }
 
@@ -1374,24 +1399,14 @@ function spawnPiece(pieceData: PieceData) {
     lockResets = 0;
 }
 
+// ゲーム開始時、着地後、初めてのホールド時に、NEXTを1つ進める。
 function playerReset() {
     while (nextQueue.length < 3) {
         nextQueue.push(getNextPieceForQueue());
     }
 
-    let nextData = nextQueue.shift()!;
-
-    if ((assistMode === 'easy' || assistMode === 'very_easy') && isArenaInPinch(arena)) {
-        const forbidden: PieceType[] = [];
-        if (recentHistory.length > 0) forbidden.push(recentHistory[recentHistory.length - 1]);
-        if (nextQueue.length > 0) forbidden.push(nextQueue[0].type);
-
-        const pinchTag = (assistMode === 'easy') ? 'easy_pinch' : 'very_easy_pinch';
-        const smartType = selectBalancedSmartPiece(arena, forbidden, recentHistory, pinchTag);
-        const gemIdx = nextData.gemIndex >= 0 ? nextData.gemIndex : rollGemIndex(arena);
-        nextData = { type: smartType, gemIndex: gemIdx };
-    }
-
+    // NEXTの一番上に表示した形と宝石の位置を、そのまま盤面で使う。
+    const nextData = nextQueue.shift()!;
     recentHistory.push(nextData.type);
     if (recentHistory.length > 8) {
         recentHistory.shift();
@@ -1452,7 +1467,6 @@ function playerRotate(dir: number) {
         if (!collide(arena, player)) {
             player.lastActionWasRotate = true;
             resetLockDelay(wasGrounded);
-            SFX.rotate();
             return;
         }
     }
