@@ -218,7 +218,8 @@ export function buildKart(k: Kart) {
     return (menu: boolean) => {
         const { p, right, angle } = track(k.s);
         const gap = wrap(k.s - player.s + length / 2) - length / 2;
-        model.visible = !k.id || (!menu && k.id < racers.length && gap > -2.3 && gap < 155);
+        // 停止したCPがゴールに重なって見えないよう、完走後はミニマップの旗にまとめる。
+        model.visible = !k.id || (!menu && !k.finish && k.id < racers.length && gap > -2.3 && gap < 155);
         if (!model.visible) return;
         model.position.copy(p).addScaledVector(right, k.x);
         // スピン中はタイヤ、運転手、車体をまとめて回す。

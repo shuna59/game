@@ -81,7 +81,16 @@ export function reset() {
     });
 }
 reset();
-export const order = () => [...racers].sort((a, b) => b.s - a.s);
+
+// 完走した車は同じ地点で止まるので、ゴール時刻が早い順に並べる。
+export function order() {
+    return [...racers].sort((a, b) => {
+        if (a.finish && b.finish) return a.finish - b.finish;
+        if (a.finish) return -1;
+        if (b.finish) return 1;
+        return b.s - a.s;
+    });
+}
 export const keys = new Set<string>();
 
 // 左右を同時に押すと入力は0になる。自動加速中でもブレーキを優先する。
@@ -126,7 +135,7 @@ function planLane(k: Kart, time: number, bend: number) {
         const x = (edge * i) / 4;
         let score = -Math.abs(x - preferred) * 0.42 - Math.abs(x - lastLane) * (0.26 + opening);
         for (const other of racers) {
-            if (other === k) continue;
+            if (other === k || other.finish) continue;
             const gap = gapTo(k.s, other.s);
             if (gap < -2 || gap > 22) continue;
             // 追いつきそうな相手の真後ろは避ける。並んでいる車の横には約3 mの余裕を取る。
@@ -432,19 +441,33 @@ function resolveCollision(a: Kart, b: Kart) {
     }
 }
 
-// 全車を同じ秒数だけ進める。ゴール時刻は最終周を走り終えた最初の一回だけ記録する。
+// 最終周を走り終えたCPは、ゴールラインで速度と回転を止める。
+function stopAtFinish(k: Kart) {
+    k.s = length * LAP_COUNT;
+    k.v = k.lateral = k.omega = k.accel = 0;
+    k.drift = false;
+    k.boost = k.charge = k.shield = 0;
+}
+
+// 走行中の車だけを進め、ゴール時刻を一度だけ記録する。
 export function step(dt: number, time: number) {
     // 全車が同じ位置の障害物を判定するように、先に一度だけ動かす。
     moveHazards(time);
     for (const k of racers) {
+        if (k.finish) continue;
         drive(k, dt, time);
-        if (!k.finish && k.s >= length * LAP_COUNT) k.finish = time;
+        if (k.s >= length * LAP_COUNT) {
+            k.finish = time;
+            if (k !== player) stopAtFinish(k);
+        }
     }
 
     // 0番と1番を調べたら、1番と0番は調べず、同じ衝突を二度処理しない。
     for (const a of racers) {
+        if (a.finish) continue;
         for (let i = a.id + 1; i < racers.length; i++) {
-            resolveCollision(a, racers[i]);
+            // ゴールで止まったCPに後続車がぶつからないようにする。
+            if (!racers[i].finish) resolveCollision(a, racers[i]);
         }
     }
 }

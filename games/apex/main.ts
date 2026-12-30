@@ -308,6 +308,58 @@ function dashboard() {
     updateMeters();
 }
 
+// CPがゴールするたびに金色の輪を広げ、その後も旗と完走台数を残す。
+function drawFinishMarker() {
+    let count = 0;
+    let lastFinish = 0;
+    for (const r of racers) {
+        if (r === player || !r.finish) continue;
+        count++;
+        lastFinish = Math.max(lastFinish, r.finish);
+    }
+    if (count === 0) return;
+
+    // スタートとゴールは同じ地点。レース時間を使うと、一時停止中は光も止まる。
+    const { x, y } = route.project(track(0).p);
+    const progress = (elapsed - lastFinish) / 0.9;
+    map.save();
+    map.translate(x, y);
+    map.strokeStyle = '#ffdb56';
+    map.lineWidth = 5;
+    if (progress < 1) {
+        map.globalAlpha = 1 - progress;
+        map.beginPath();
+        map.arc(0, 0, 10 + 34 * progress, 0, Math.PI * 2);
+        map.stroke();
+        map.globalAlpha = 1;
+    }
+
+    // 旗の根元がゴール地点。台数はコースの内側に表示する。
+    map.fillStyle = '#ffdb56';
+    map.fillRect(-2, -48, 5, 48);
+    map.beginPath();
+    map.arc(0, 0, 8, 0, Math.PI * 2);
+    map.fill();
+    map.fillStyle = '#071421';
+    map.beginPath();
+    map.roundRect(0, -52, 88, 38, 7);
+    map.fill();
+
+    // 縦と横のマス番号の合計が偶数なら白く塗り、市松模様にする。
+    map.fillStyle = 'white';
+    for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
+            if ((row + col) % 2 === 0) map.fillRect(6 + col * 9, -47 + row * 9, 9, 9);
+        }
+    }
+    map.fillStyle = '#ffdb56';
+    map.font = 'bold 30px system-ui';
+    map.textAlign = 'center';
+    map.fillText(String(count), 65, -23);
+    map.restore();
+}
+
+// ミニマップに道路、ゴール演出、走行中の車の順で重ねる。
 function drawMap() {
     map.clearRect(0, 0, 360, 300);
     map.strokeStyle = '#091832ba';
@@ -316,8 +368,10 @@ function drawMap() {
     map.strokeStyle = '#fffd';
     map.lineWidth = 7;
     map.stroke(route.line);
+    drawFinishMarker();
     // 0番の自分を最後に描くと、他の車と重なっても見失いにくい。
     for (const r of [...racers].reverse()) {
+        if (r !== player && r.finish) continue;
         const { p } = track(r.s);
         map.beginPath();
         const { x, y } = route.project(p);
