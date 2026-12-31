@@ -45,7 +45,7 @@ test('鬼は実績100個で解放し、一度に100個を超えても選べる',
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {
-    assert.equal(achievements().length, 150);
+    assert.equal(achievements().length, 190);
     Object.assign(settings, { mode: 0, course: 0, opponents: 1, level: 1, obstacles: 3 });
     const bumps = { ...kart, wallHits: 4, hazards: 5, blocks: 1, shields: 1, barriers: 4 };
     for (let i = 0; i < 2; i++) recordFinish(bumps, 7, 3600, 0);
@@ -222,10 +222,10 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
     const targets = [89, 125, 136, 93, 128, 183];
     const all = awards.achievements();
-    assert.equal(all.length, 150);
+    assert.equal(all.length, 190);
     assert.equal(all.filter((a) => a.group === 'タイム').length, 12);
-    assert.equal(all.filter((a) => a.group === '珍プレー').length, 8);
-    assert.equal(all.filter((a) => a.group === '難関').length, 6);
+    assert.equal(all.filter((a) => a.group === '珍プレー').length, 16);
+    assert.equal(all.filter((a) => a.group === '難関').length, 12);
 
     for (const [course, seconds] of targets.entries()) {
         const title = options.course[course] + 'の達人';
@@ -242,12 +242,12 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     }
 });
 
-test('通算8枚にまとめても150個の実績と各段階の解除数を保つ', async () => {
+test('通算12枚にまとめても190個の実績と各段階の解除数を保つ', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
     const cards = () => awards.careerCards();
-    assert.equal(cards().length, 8);
-    assert.equal(awards.achievements().length, 150);
-    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 40);
+    assert.equal(cards().length, 12);
+    assert.equal(awards.achievements().length, 190);
+    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 60);
     assert.ok(cards().every((card) => card.rank === 0));
     Object.assign(settings, { mode: 1, course: 0 });
     const drift = () => cards().find((card) => card.key === 'drifts');
@@ -287,16 +287,75 @@ test('通算の複数の段階を同時に達成しても、同じカードの�
     assert.equal(driftCards[0].rank, 3);
 });
 
-test('虹の目標は全8項目で以前の10倍になり、距離の直前でも残り0にならない', async () => {
+test('虹の目標は従来の8項目で以前の10倍になり、距離の直前でも残り0にならない', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?rainbow');
     // 金までに旧目標の3倍、そこからさらに7倍で虹に届く。
-    const gold = awards.careerCards().map((card) => card.targets[3]);
+    const gold = awards.careerCards().slice(0, 8).map((card) => card.targets[3]);
     assert.deepEqual(gold, ['3,000 km', '900 回', '300 回', '150 勝', '30 回', '90 回', '30 個', '30 回']);
-    const goals = awards.careerCards().map((card) => card.targets.at(-1));
+    const goals = awards.careerCards().slice(0, 8).map((card) => card.targets.at(-1));
     assert.deepEqual(goals, ['10,000 km', '3,000 回', '1,000 回', '500 勝', '100 回', '300 回', '100 個', '100 回']);
     Object.assign(settings, { mode: 1, course: 0 });
     awards.recordFinish(kart, 1, 9999.9, 0);
     assert.equal(awards.careerCards()[0].left, '1 m');
     awards.recordFinish(kart, 1, 3000.1, 0);
     assert.equal(awards.careerCards()[0].left, '37 km');
+});
+
+test('回避の通算は出現設定、接触、普通以上の優勝をそれぞれ判定する', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?avoidance');
+    const finish = (rank, changes = {}) => awards.recordFinish({ ...kart, ...changes }, rank, 3600, 0);
+    const ranks = () => awards.careerCards().slice(8).map(card => card.rank);
+    const done = key => awards.achievements().some(a => a.key === key && a.done);
+    Object.assign(settings, { mode: 1, course: 2, level: 1, items: 3, obstacles: 3 });
+    finish(1);
+    Object.assign(settings, { mode: 0, items: 0, obstacles: 0 });
+    finish(1);
+    Object.assign(settings, { items: 3, obstacles: 3 });
+    finish(1, { shields: 1, blocks: 1, hazards: 1 });
+    finish(1, { turbos: 1, hazards: 1 });
+    assert.deepEqual(ranks(), [0, 0, 0, 0]);
+    assert.ok(!done('dodge2'));
+
+    // 2位と弱いCPへの勝利は完走回数だけを増やす。壁やパネルは対象外。
+    finish(2, { wallHits: 1, panelBoosts: 2 });
+    assert.ok(done('dodge2') && !done('dodge1'));
+    settings.level = 0;
+    finish(1);
+    assert.deepEqual(ranks(), [0, 1, 0, 0]);
+    settings.level = 1;
+    finish(1);
+    assert.deepEqual(ranks(), [1, 1, 1, 1]);
+    assert.ok(done('doubleWin'));
+    finish(1, { hazards: 1 });
+    finish(1, { hazards: 1 });
+    assert.deepEqual(ranks(), [1, 2, 1, 2]);
+    finish(1, { turbos: 1 });
+    finish(1, { shields: 1 });
+    assert.deepEqual(ranks(), [1, 2, 2, 2]);
+});
+
+test('復活した珍プレーと難関は1レースの順位や接触数で決まる', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?oddities');
+    const finish = (rank, changes) => awards.recordFinish({ ...kart, ...changes }, rank, 3600, 0);
+    const done = key => awards.achievements().some(a => a.key === key && a.done);
+    Object.assign(settings, { mode: 0, level: 1, scale: 2, width: 0, items: 3, obstacles: 3, opponents: 0 });
+    finish(5, { dash: true });
+    assert.ok(!done('late'));
+    finish(6, { dash: true, wallHits: 3, hazards: 3, oilSpins: 1, crashes: 1, barriers: 1 });
+    assert.ok(done('late') && done('oneEach') && done('mirror'));
+    finish(3, { hazards: 3, oilSpins: 3 });
+    assert.ok(done('triple'));
+    finish(1, { hazards: 7, shields: 1, blocks: 1 });
+    assert.ok(!done('hitWin'));
+    finish(1, { hazards: 12, oilSpins: 7, crashes: 5, wallHits: 20 });
+    assert.ok(done('hitWin') && done('dentWin'));
+    for (const title of ['板金屋の常連', '当たり年', '回転寿司']) {
+        assert.ok(awards.achievements().some(a => a.title === title && a.done));
+    }
+    settings.level = 2;
+    finish(1, { driftBoosts: 15 });
+    assert.ok(done('narrowDrift') && done('enduranceClean') && !done('oniBare'));
+    Object.assign(settings, { level: 4, opponents: 2 });
+    finish(1, {});
+    assert.ok(done('oniBare'));
 });

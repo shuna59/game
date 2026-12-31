@@ -1,6 +1,6 @@
 // 完走したときに記録を足し、初めて条件を満たした実績を返す。入口は recordFinish。
 import { climate, seasons, hours } from './climate';
-import { courseScale, options, settings, solo } from './settings';
+import { courseScale, options, settings, solo, opponents as opponentCounts } from './settings';
 import type { Kart } from './race';
 
 export const oniGoal = 100;
@@ -53,6 +53,10 @@ const careers = [
     { key: 'pads', title: '青い矢印', label: '加速パネル', unit: '回', goals: [1, 5, 20, 90, 300] },
     { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 10, 30, 100] },
     { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 10, 30, 100] },
+    { key: 'cleanRuns', title: 'すり抜け名人', label: '障害物あり・無接触完走', unit: '回', goals: [3, 10, 30, 90, 300] },
+    { key: 'skipRuns', title: '寄り道しない主義', label: 'アイテムあり・未取得完走', unit: '回', goals: [1, 5, 25, 75, 250] },
+    { key: 'cleanWins', title: '華麗なる回避', label: '普通以上・障害物あり・無接触優勝', unit: '回', goals: [1, 3, 10, 30, 100] },
+    { key: 'skipWins', title: '自力の王冠', label: '普通以上・アイテムあり・未取得優勝', unit: '回', goals: [1, 3, 10, 30, 100] },
 ];
 
 // 距離はメートルで判定し、表示だけkmに直す。切り捨てて目標の直前で達成に見えないようにする。
@@ -152,6 +156,14 @@ export function achievements() {
     add('sampler', '全部入りでお願いします', '1レースで壁・スピン・対向車・バリケードをすべて体験');
     add('sevens', 'ラッキーセブン？', '壁にちょうど7回当たって7位で完走');
     add('collector', '買い物かごが満杯', '1レースでターボとシールドを合計15個取る', 15);
+    add('walls', '板金屋の常連', '1レースで壁に20回当たる', 20);
+    add('hits', '当たり年', '1レースで障害物に12回当たる（シールド除外）', 12);
+    add('spins', '回転寿司', '1レースでオイルを踏んで7回スピン', 7);
+    add('late', '出オチ', 'スタートダッシュを決めてCPレースで最下位');
+    add('oneEach', 'お試しセット', 'スピン・対向車衝突・バリケード接触を各1回ちょうどで完走');
+    add('mirror', '仲良く半分こ', '壁と障害物に同じ回数ずつ当たって完走（各3回以上、シールド除外）');
+    add('triple', '三度目の正直？', '3回スピンして3位で完走');
+    add('emptySecond', 'あのターボさえあれば', 'ターボが出る設定でターボを取らずに2位で完走');
 
     group = '難関';
     add('spinWin', '回っても先頭', 'オイルで3回以上スピンしてCPに勝利');
@@ -160,6 +172,12 @@ export function achievements() {
     add('razor', '極限のライン', '道幅17 m・障害物「すべて」で壁にも障害物にも触れず優勝');
     add('oniMarathon', '鬼の持久戦', '耐久で鬼11台に勝利');
     add('oniClean', '無傷の鬼退治', '障害物「すべて」で壁にも障害物にも触れず鬼に勝利');
+    add('dentWin', 'ボロボロの王冠', '壁に5回以上当たってCPに勝利');
+    add('hitWin', '七転び八起き', 'シールドを取らず障害物に7回以上当たり「普通」以上に勝利');
+    add('doubleWin', '静かな独走', '障害物とアイテムありでどちらにも触れず「普通」以上に勝利');
+    add('enduranceClean', '集中力の極み', '耐久・障害物「すべて」で障害物に触れず「強い」以上に勝利');
+    add('narrowDrift', '紙一重の火花', '道幅17 mで壁に触れずドリフト加速を15回以上決め「強い」以上に勝利');
+    add('oniBare', '鬼をも恐れず', 'アイテム「両方」で1個も取らず鬼11台に勝利');
 
     group = '攻略';
     for (const i of [1, 2, 4]) {
@@ -199,6 +217,7 @@ export function achievements() {
         add('slide' + i, name + '・曲芸', '壁に触れずドリフト加速を5回以上決めて完走');
         add('thin' + i, name + '・激戦', '道幅17 mで「強い」以上のCPに勝利');
         add('oni' + i, name + '・鬼退治', '鬼に勝利');
+        add('dodge' + i, name + '・すり抜け', '障害物「すべて」・アイテム「両方」でどちらにも触れず完走');
     });
 
     return list;
@@ -297,6 +316,35 @@ export function watchAchievements() {
 }
 
 // 着順や完走が条件の実績は、ゴールの瞬間に判定する。
+function recordOddities(k: Kart, rank: number) {
+    const { opponents, items } = settings;
+    const hits = k.hazards - k.blocks;
+    // CP台数に自分を足した順位が最下位。ゴールまで順位が変わるので途中では判定しない。
+    if (k.dash && rank === opponentCounts[opponents] + 1) stats.late = 1;
+    if (k.oilSpins === 1 && k.crashes === 1 && k.barriers === 1) stats.oneEach = 1;
+    if (hits >= 3 && hits === k.wallHits) stats.mirror = 1;
+    if (k.oilSpins === 3 && rank === 3) stats.triple = 1;
+    if ((items === 1 || items === 3) && !k.turbos && rank === 2) stats.emptySecond = 1;
+}
+
+// 回避は出現する設定でのみ数える。シールドで防いでも障害物への接触は残る。
+function recordAvoidance(k: Kart, rank: number, clean: boolean) {
+    const { course, items, obstacles, level, scale, opponents } = settings;
+    const skipped = items !== 0 && !k.turbos && !k.shields;
+    if (clean) stats.cleanRuns = (stats.cleanRuns ?? 0) + 1;
+    if (skipped) stats.skipRuns = (stats.skipRuns ?? 0) + 1;
+    if (clean && skipped && obstacles === 3 && items === 3) stats['dodge' + course] = 1;
+
+    // 「普通」は選択肢の番号1。弱いCPに勝った場合は完走分だけを足す。
+    if (rank !== 1 || level < 1) return;
+    if (clean) stats.cleanWins = (stats.cleanWins ?? 0) + 1;
+    if (skipped) stats.skipWins = (stats.skipWins ?? 0) + 1;
+    if (clean && skipped) stats.doubleWin = 1;
+    if (clean && obstacles === 3 && scale === 2 && level >= 2) stats.enduranceClean = 1;
+    if (skipped && items === 3 && level === 4 && opponents === 2) stats.oniBare = 1;
+}
+
+// 連勝や、ミスから逆転する実績を記録する。
 function recordChallenges(k: Kart, rank: number, clean: boolean) {
     const { course, level, opponents, width, scale, items, obstacles } = settings;
     const sampler = k.wallHits && k.oilSpins && k.crashes && k.barriers;
@@ -316,6 +364,9 @@ function recordChallenges(k: Kart, rank: number, clean: boolean) {
 
     // 失敗からの優勝と、ミスをしない優勝をそれぞれ記録する。
     if (k.oilSpins >= 3) stats.spinWin = 1;
+    if (k.wallHits >= 5) stats.dentWin = 1;
+    if (!k.shields && k.hazards >= 7 && level >= 1) stats.hitWin = 1;
+    if (width === 0 && !k.wallHits && k.driftBoosts >= 15 && level >= 2) stats.narrowDrift = 1;
     if (sampler) stats.samplerWin = 1;
     if (items === 3 && !k.turbos && !k.shields && level >= 3) stats.pure = 1;
     if (!k.wallHits && k.driftBoosts >= 10) stats.driftWin = 1;
@@ -344,6 +395,8 @@ function recordTrial(finish: number, previousBest: number, splits: number[]) {
 function recordRace(k: Kart, rank: number) {
     const { course, scale, opponents, level, items, obstacles } = settings;
     const clean = obstacles !== 0 && k.hazards === 0;
+    recordOddities(k, rank);
+    recordAvoidance(k, rank, clean);
     recordChallenges(k, rank, clean);
     if (clean) stats.clean = 1;
     if (clean && scale === 1) stats.cleanLong = 1;

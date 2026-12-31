@@ -73,7 +73,9 @@ const hud = ui('section'),
     sound = ui('#sound');
 const info = ui('#info'),
     title = ui('h1');
-let state: 'menu' | 'count' | 'run' | 'paused' | 'end' = 'menu';
+type RacePhase = 'ready' | 'count' | 'run';
+let state: 'menu' | RacePhase | 'paused' | 'end' = 'menu';
+let resumePhase: RacePhase = 'run';
 let elapsed = 0,
     remaining = 3,
     pendingSeconds = 0;
@@ -130,12 +132,12 @@ function panel(open: boolean) {
     ui('#awards').hidden = true;
 }
 
-// 再開なら途中から走る。新しいレースなら車とタイマーを戻し、3秒の合図を始める。
-function begin(restart = false) {
+// Esc でやり直すときだけ、車とタイマーを戻したあと「3」で入力を待つ。
+function begin(action: 'start' | 'retry' | 'wait' = 'start') {
     enableSound(muted);
-    if (state === 'paused' && !restart) {
-        // スタート前に止めたときは、残りのカウントから再開する。
-        state = remaining > 0 ? 'count' : 'run';
+    if (state === 'paused' && action === 'start') {
+        // 待機中に一時停止した場合も、勝手にカウントが進まないようにする。
+        state = resumePhase;
     } else {
         keys.clear();
         reset();
@@ -149,9 +151,11 @@ function begin(restart = false) {
         elapsed = 0;
         splits.length = 0;
         pendingSeconds = 0;
-        state = 'count';
-        beep(440);
+        state = action === 'wait' ? 'ready' : 'count';
+        if (state === 'count') beep(440);
     }
+    // 待機中は時計を進めず、スタート位置と案内だけを描き直す。
+    dirty = true;
     resetSparks();
     panel(false);
     start.blur();
@@ -164,7 +168,8 @@ start.onclick = () => {
 
 // カウント中や走行中に止めたら、再開後までキー操作が残らないようにする。
 function stop() {
-    if (state !== 'run' && state !== 'count') return;
+    if (state !== 'run' && state !== 'count' && state !== 'ready') return;
+    resumePhase = state;
     dashReady = false;
     state = 'paused';
     dirty = true;
@@ -180,7 +185,7 @@ function stop() {
 pause.onclick = stop;
 
 // 一時停止中のやり直しは、選んだ設定を保ったままスタート位置に戻す。
-ui('#retry').onclick = () => begin(true);
+ui('#retry').onclick = () => begin('retry');
 
 // 先にゴールした車の数から順位を出す。自己ベストはタイムが短いほどよい。
 function finish() {
@@ -220,7 +225,11 @@ function finish() {
 // 「2」で押し始めたときだけ発進の準備をする。キーの自動連打で早押しが成功するのを防ぐ。
 let dashReady = false;
 function press(key: string) {
-    if (key === 'Space' && state === 'count' && !keys.has(key)) {
+    // 待機を解いたキーと「2」でダッシュを決めるキーは別の押下として扱う。
+    if (key === 'Space' && state === 'ready') {
+        state = 'count';
+        beep(440);
+    } else if (key === 'Space' && state === 'count' && !keys.has(key)) {
         dashReady = Math.ceil(remaining) === 2;
         if (dashReady) beep(660);
     }
@@ -250,10 +259,10 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && state !== 'menu') {
         e.preventDefault();
         if (e.repeat) return;
-        begin(true);
+        begin('wait');
         return;
     }
-    if (e.key === 'Enter' && (state === 'count' || state === 'run' || state === 'paused')) {
+    if (e.key === 'Enter' && (state === 'ready' || state === 'count' || state === 'run' || state === 'paused')) {
         e.preventDefault();
         if (e.repeat) return;
         if (state === 'paused') begin();
@@ -445,7 +454,7 @@ function updateMeters() {
 // 実際の判定と同じ残り秒数を使い、押すタイミングと成功の合図を表示する。
 function showSignal() {
     const number = Math.ceil(remaining);
-    const signal = state === 'count' ? String(number) : elapsed < 0.9 ? 'GO!' : '';
+    const signal = state === 'ready' || state === 'count' ? String(number) : elapsed < 0.9 ? 'GO!' : '';
     const call = ui('#call');
     if (call.textContent !== signal) {
         call.textContent = signal;
@@ -455,7 +464,9 @@ function showSignal() {
 
     const key = touch ? 'DRIFT' : 'SPACE';
     let hint = '';
-    if (state === 'count') {
+    if (state === 'ready') {
+        hint = touch ? 'SPACE または DRIFT でカウント開始' : 'SPACE でカウント開始';
+    } else if (state === 'count') {
         if (dashReady) hint = 'そのまま GO までキープ！';
         else if (number === 3) hint = '「2」で ' + key + ' を長押ししてダッシュ';
         else if (number === 2)
