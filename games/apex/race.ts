@@ -398,7 +398,13 @@ function updateSteering(k: Kart, curvature: number, dt: number) {
     // 速度が高いほどハンドルの切れ幅を小さくして、急に曲がりすぎるのを防ぐ。
     // 通常走行は少し深く切れるようにし、ドリフト時の切れ角は保つ。
     const lock = (k === player && !k.drift ? 0.5 : 0.42) / (1 + speed * 0.048);
-    const steer = lock * k.steer + curvature * 1.55 - k.yaw * (k.drift ? 0.38 : 0.94);
+    // カーブでハンドルを離すと、道の向きに合わせる補助を最大45%弱める。
+    // 半径100 m以下のカーブで補助の減少が最大になる。
+    // 半分以上切れば元の反応に戻す。直線とCPの走り方は変えない。
+    const bend = Math.min(1, Math.abs(curvature) * 100);
+    const neutral = Math.max(0, 1 - Math.abs(k.steer) * 2);
+    const assist = k === player ? 1 - 0.45 * bend * neutral : 1;
+    const steer = lock * k.steer + assist * curvature * 1.55 - assist * k.yaw * (k.drift ? 0.38 : 0.94);
     const frontSlip = steer - Math.atan2(k.lateral + 0.75 * k.omega, speed);
     const rearSlip = -Math.atan2(k.lateral - 0.8 * k.omega, speed);
     const front = 17 * Math.tanh(frontSlip * 8);
