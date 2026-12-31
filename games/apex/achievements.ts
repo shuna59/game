@@ -1,6 +1,6 @@
 // 完走したときに記録を足し、初めて条件を満たした実績を返す。入口は recordFinish。
 import { climate, seasons, hours } from './climate';
-import { courseScale, options, settings, solo, opponents as opponentCounts } from './settings';
+import { courseScale, options, settings, solo } from './settings';
 import type { Kart } from './race';
 
 export const oniGoal = 100;
@@ -15,14 +15,15 @@ try {
     // 保存データが読めないときも、この画面で新しく記録を始められる。
 }
 
-// コース選択の順に、ロング3周で目指す秒数を易しい順に並べる。
+// ロング3周の目標秒数。最後の「達人」はプラチナより速く、試走で届いたタイムにする。
+// コーブ・パイン・オーバルはブロンズ、残りはシルバーから40秒短縮する。
 const longTargets = [
-    [129, 115, 102, 95],
-    [183, 165, 146, 136],
-    [176, 164, 152, 142],
-    [133, 120, 108, 101],
-    [183, 168, 154, 144],
-    [244, 223, 203, 190],
+    [129, 115, 102, 95, 89],
+    [183, 165, 146, 136, 125],
+    [176, 164, 152, 142, 136],
+    [133, 120, 108, 101, 93],
+    [183, 168, 154, 144, 128],
+    [244, 223, 203, 190, 183],
 ];
 
 // 末尾の1はロングの番号。以前のロングの自己記録もそのまま使う。
@@ -114,7 +115,7 @@ export function achievements() {
         add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
     }
 
-    // 道幅を問わず、ロング3周の最速記録で4段階のメダルを判定する。
+    // 道幅を問わず、ロング3周の最速記録で4つのメダルと「達人」を判定する。
     group = 'タイム';
     add('trial', '自分との勝負', 'タイムアタックを完走');
     add('improved', '昨日の自分を越えて', 'タイムアタックで過去の自己ベストを更新');
@@ -122,10 +123,12 @@ export function achievements() {
     options.course.forEach((name, i) => {
         const best = stats[trialKey(i)];
         longTargets[i].forEach((seconds, tier) => {
-            const title = name + '・' + medals[tier];
+            const master = tier === medals.length;
+            const title = master ? name + 'の達人' : name + '・' + medals[tier];
             const detail = 'タイムアタックでロング3周 ' + seconds + ' 秒以内';
             const earned = best > 0 && best <= seconds;
-            const inherited = stats['legacyMedals' + i] > tier;
+            // 旧条件から引き継ぐのはメダルだけ。達人にはロングでの実際の記録が必要。
+            const inherited = !master && stats['legacyMedals' + i] > tier;
             let progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
             if (inherited && !earned) progress = '旧条件で達成';
             list.push({ title, detail, group, done: earned || inherited, progress });
@@ -135,22 +138,16 @@ export function achievements() {
     // ぶつかった数は1レースの最多記録。別のレースでの接触は足さない。
     group = '珍プレー';
     add('walls', '壁とハイタッチ', '1レースで壁に5回当たる', 5);
-    add('walls', '板金屋の常連', '1レースで壁に20回当たる', 20);
     add('hits', '障害物スタンプラリー', '1レースで障害物に5回当たる（シールド除外）', 5);
-    add('hits', '当たり年', '1レースで障害物に12回当たる（シールド除外）', 12);
     add('spins', '氷上のダンサー', '1レースでオイルを踏んで3回スピン', 3);
-    add('spins', '回転寿司', '1レースでオイルを踏んで7回スピン', 7);
     add('cars', 'またお会いしましたね', '1レースで対向車に3回衝突', 3);
     add('bars', '開かずの踏切', '1レースでバリケードに5回当たる', 5);
     add('sampler', '全部入りでお願いします', '1レースで壁・スピン・対向車・バリケードをすべて体験');
     add('sevens', 'ラッキーセブン？', '壁にちょうど7回当たって7位で完走');
     add('collector', '買い物かごが満杯', '1レースでターボとシールドを合計15個取る', 15);
-    add('late', '出オチ', 'スタートダッシュを決めてCPレースで最下位');
 
     group = '難関';
-    add('dentWin', 'ボロボロの王冠', '壁に5回以上当たってCPに勝利');
     add('spinWin', '回っても先頭', 'オイルで3回以上スピンしてCPに勝利');
-    add('hitWin', '七転び八起き', 'シールドを取らず障害物に7回以上当たり「普通」以上に勝利');
     add('samplerWin', '波乱の逆転劇', '壁・スピン・対向車・バリケードをすべて体験して優勝');
     add('pure', '素手の挑戦者', 'アイテム「両方」で1個も取らず「ゲキムズ」以上に勝利');
     add('razor', '極限のライン', '道幅17 m・障害物「すべて」で壁にも障害物にも触れず優勝');
@@ -295,10 +292,8 @@ export function watchAchievements() {
 // 着順や完走が条件の実績は、ゴールの瞬間に判定する。
 function recordChallenges(k: Kart, rank: number, clean: boolean) {
     const { course, level, opponents, width, scale, items, obstacles } = settings;
-    const hits = k.hazards - k.blocks;
     const sampler = k.wallHits && k.oilSpins && k.crashes && k.barriers;
     if (k.wallHits === 7 && rank === 7) stats.sevens = 1;
-    if (k.dash && rank === opponentCounts[opponents] + 1) stats.late = 1;
 
     if (clean) stats['avoid' + obstacles] = 1;
     if (clean && scale === 2) stats.cleanEnd = 1;
@@ -313,9 +308,7 @@ function recordChallenges(k: Kart, rank: number, clean: boolean) {
     if (level === 4) stats['oni' + course] = 1;
 
     // 失敗からの優勝と、ミスをしない優勝をそれぞれ記録する。
-    if (k.wallHits >= 5) stats.dentWin = 1;
     if (k.oilSpins >= 3) stats.spinWin = 1;
-    if (hits >= 7 && !k.shields && level >= 1) stats.hitWin = 1;
     if (sampler) stats.samplerWin = 1;
     if (items === 3 && !k.turbos && !k.shields && level >= 3) stats.pure = 1;
     if (!k.wallHits && k.driftBoosts >= 10) stats.driftWin = 1;

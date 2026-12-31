@@ -59,10 +59,10 @@ test('珍プレーは1レースごとに判定し、シールドで防いだ分�
     // 同じ接触回数でも優勝が必要な実績は2位では取れない。
     const trouble = { ...kart, wallHits: 20, hazards: 12, oilSpins: 3, crashes: 4, barriers: 5 };
     recordFinish(trouble, 2, 3600, 0);
-    assert.ok(done('全部入りでお願いします') && done('当たり年') && done('板金屋の常連'));
+    assert.ok(done('全部入りでお願いします') && done('障害物スタンプラリー') && done('氷上のダンサー'));
     assert.ok(!done('波乱の逆転劇') && !done('回っても先頭'));
     recordFinish(trouble, 1, 3600, 0);
-    assert.ok(done('波乱の逆転劇') && done('回っても先頭') && done('七転び八起き'));
+    assert.ok(done('波乱の逆転劇') && done('回っても先頭'));
 });
 
 test('ロングのタイム目標は境界を含み、3周の通過時刻からラップ差を出す', async () => {
@@ -215,5 +215,28 @@ test('旧条件の解除数を引き継ぎ、標準の自己記録をロング�
     } finally {
         if (before) Object.defineProperty(globalThis, 'localStorage', before);
         else delete globalThis.localStorage;
+    }
+});
+
+test('6コースの達人はロングの目標ちょうどで解除し、0.01秒超過やCPレースは対象外', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
+    const targets = [89, 125, 136, 93, 128, 183];
+    const all = awards.achievements();
+    assert.equal(all.length, 150);
+    assert.equal(all.filter((a) => a.group === '珍プレー').length, 8);
+    assert.equal(all.filter((a) => a.group === '難関').length, 6);
+
+    for (const [course, seconds] of targets.entries()) {
+        const title = options.course[course] + 'の達人';
+        const master = () => awards.achievements().find((a) => a.title === title);
+        Object.assign(settings, { mode: 0, course, scale: 1 });
+        awards.recordFinish({ ...kart, finish: seconds }, 1, 4000, 0);
+        assert.equal(master().done, false);
+        settings.mode = 1;
+        awards.recordFinish({ ...kart, finish: seconds + 0.01 }, 1, 4000, 0);
+        assert.equal(master().done, false);
+        const earned = awards.recordFinish({ ...kart, finish: seconds }, 1, 4000, seconds + 0.01);
+        assert.ok(earned.some((a) => a.title === title));
+        assert.equal(master().done, true);
     }
 });
