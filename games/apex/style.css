@@ -851,3 +851,27 @@ main:has(#quick:not([hidden])) h1 {
     background: #294763;
 }
 #confirm-delete #accept-delete { background: #b72d34; }
+
+/* 通算も通常の実績と同じ1枠。初達成は普通の枠で、2段階目から枠の色だけを変える。 */
+#gallery li.career {
+    position: relative;
+    padding: 10px 58px 10px 12px;
+    align-content: center;
+    min-height: 70px;
+}
+#gallery .career small {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    color: white;
+    font-variant-numeric: tabular-nums;
+}
+#gallery .career[data-rank="2"] { --rim: linear-gradient(120deg, #ffbc84, #b4673a, #ffb887); }
+#gallery .career[data-rank="3"] { --rim: linear-gradient(120deg, #a6c1db, #fff, #97adcb); }
+#gallery .career[data-rank="4"] { --rim: linear-gradient(120deg, #ffc343, #fff293, #ffa420); }
+#gallery .career[data-rank="5"] { --rim: linear-gradient(110deg, #78ffbe, #64dfff, #b38aff, #ff8fcc, #ffdc65); }
+#gallery .career:not([data-rank="0"]):not([data-rank="1"]) {
+    border: 2px solid transparent;
+    padding: 9px 57px 9px 11px;
+    background: linear-gradient(#142942, #142942) padding-box, var(--rim) border-box;
+}

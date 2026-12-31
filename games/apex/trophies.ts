@@ -1,5 +1,5 @@
 // タイトルとゴール画面の実績ボタンから、達成条件と現在の記録を表示する。
-import { achievements, deleteAchievements, oniGoal, oniUnlocked } from './achievements';
+import { achievements, careerCards, deleteAchievements, oniGoal, oniUnlocked } from './achievements';
 
 const gallery = document.querySelector<HTMLDialogElement>('#gallery')!;
 const open = document.querySelector<HTMLButtonElement>('#trophies')!;
@@ -10,11 +10,36 @@ const confirmation = document.querySelector<HTMLDialogElement>('#confirm-delete'
 const error = confirmation.querySelector<HTMLElement>('[role="alert"]')!;
 let recent: ReturnType<typeof achievements> = [];
 
+// 通算だけは複数の目標を1枠にまとめる。右下の数字は達成した段階の数。
+function showCareerCards(group: string) {
+    for (const { key, title, rank, detail, total } of careerCards()) {
+        if (group === '今回の解除' && !recent.some((a) => a.key === key)) continue;
+        if (group === '解除済み' && !rank) continue;
+        if (group === '未解除' && rank === total) continue;
+
+        const card = document.createElement('li');
+        card.className = 'career';
+        card.dataset.rank = String(rank);
+        const heading = document.createElement('strong');
+        heading.textContent = (rank ? '★ ' : '☆ ') + title;
+        const description = document.createElement('span');
+        description.textContent = detail;
+
+        // 色を見分けにくいときも、数字で段階が分かるようにする。
+        const stage = document.createElement('small');
+        stage.textContent = rank + ' / ' + total;
+        card.append(heading, description, stage);
+        cards.append(card);
+    }
+}
+
 // 選んだ種類の実績を並べる。新しく解除したものはゴール後にまとめて確認できる。
 function showCards() {
     const group = filter.value;
     cards.replaceChildren();
+    if (['すべて', '通算', '今回の解除', '未解除', '解除済み'].includes(group)) showCareerCards(group);
     for (const a of group === '今回の解除' ? recent : achievements()) {
+        if (a.group === '通算') continue;
         if (group === '未解除' && a.done) continue;
         if (group === '解除済み' && !a.done) continue;
         if (!['すべて', '未解除', '解除済み', '今回の解除', a.group].includes(group)) continue;
@@ -31,6 +56,9 @@ function showCards() {
         cards.append(card);
     }
     if (!cards.children.length) cards.textContent = group === '未解除' ? '全実績を解除しました！' : 'まずは3周完走しよう！';
+    note.textContent = cards.querySelector('.career')
+        ? '通算は右下に達成した段階を表示。2段階目から枠が銅・銀・金・虹に変わります。'
+        : 'CPレース・タイムアタックの完走時に、このブラウザに記録します。';
     cards.scrollTop = 0;
 }
 
@@ -70,7 +98,6 @@ export function refreshTrophies(newAwards: typeof recent = []) {
     }
     open.onclick = () => {
         updateFilters();
-        note.textContent = 'CPレース・タイムアタックの完走時に、このブラウザに記録します。';
         gallery.showModal();
         showCards();
     };

@@ -15,38 +15,20 @@ try {
     // 保存データが読めないときも、この画面で新しく記録を始められる。
 }
 
-// ロング3周の目標秒数。最後の「達人」はプラチナより速く、試走で届いたタイムにする。
-// コーブ・パイン・オーバルはブロンズ、残りはシルバーから40秒短縮する。
-const longTargets = [
-    [129, 115, 102, 95, 89],
-    [183, 165, 146, 136, 125],
-    [176, 164, 152, 142, 136],
-    [133, 120, 108, 101, 93],
-    [183, 168, 154, 144, 128],
-    [244, 223, 203, 190, 183],
-];
+// コース選択の順に、ロング3周の達人タイムを秒で指定する。通常の目標は40秒長い。
+const masterTimes = [89, 125, 136, 93, 128, 183];
 
 // 末尾の1はロングの番号。以前のロングの自己記録もそのまま使う。
 function trialKey(course: number) {
     return 'time' + course + '-1';
 }
 
-// 旧ルールの達成数をコース別に引き継ぐ。標準や耐久のタイム自体はロングと比べない。
+// 以前の標準・耐久でメダルを取った人は通常の実績を引き継ぐ。達人にはロングの記録が必要。
 const oldTargets = [[95, 75], [135, 108], [130, 112], [98, 80], [135, 114], [180, 150]];
 oldTargets.forEach(([easy, hard], i) => {
-    const key = 'legacyMedals' + i;
-    if (stats[key]) return;
-    const standard = stats['time' + i];
-    const endurance = stats['time' + i + '-2'];
-    let count = 0;
-    if (standard <= easy) count++;
-    if (standard <= hard) count++;
-    if (endurance <= Math.ceil(hard * 1.65)) count++;
-    if (!count) return;
-
-    // 以前のロング実績も含めた個数を固定し、次回の読み込みで重複して増えないようにする。
-    if (stats[trialKey(i)] <= Math.ceil(easy * 1.35)) count++;
-    stats[key] = count;
+    if (stats['time' + i] <= easy || stats['time' + i + '-2'] <= Math.ceil(hard * 1.65)) {
+        stats['legacyMedals' + i] = 1;
+    }
 });
 
 // 確認後に実績だけを削除する。自己ベストや操作設定は別の名前で保存しているので残る。
@@ -61,22 +43,52 @@ export function deleteAchievements() {
     return true;
 }
 
-// 同じ記録を使って「初勝利」「通算10勝」のような段階の違う目標を作る。
+// 通算だけは同じ名前のまま、普通・銅・銀・金・プラチナの順に5段階進む。
+const careers = [
+    { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 100000, 300000, 1000000] },
+    { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 50, 150, 300] },
+    { key: 'runs', title: '最初のチェッカー', label: '完走', unit: '回', goals: [1, 5, 10, 50, 100] },
+    { key: 'wins', title: '勝利の方程式', label: 'CPレース', unit: '勝', goals: [1, 5, 10, 25, 50] },
+    { key: 'dash', title: 'ロケット発進', label: 'スタートダッシュ', unit: '回', goals: [1, 3, 5, 8, 10] },
+    { key: 'pads', title: '青い矢印', label: '加速パネル', unit: '回', goals: [1, 5, 10, 20, 30] },
+    { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 5, 8, 10] },
+    { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 5, 8, 10] },
+];
+
+// 距離はメートルで判定し、表示だけkmに直す。切り捨てて目標の直前で達成に見えないようにする。
+function careerNumber(value: number, unit: string) {
+    const number = unit === 'km' ? Math.floor(value / 10) / 100 : value;
+    return number.toLocaleString('ja-JP');
+}
+
+// 未達成の間は項目名だけを見せる。初達成からは固定の実績名と、次の目標を表示する。
+export function careerCards() {
+    return careers.map(({ key, title, label, unit, goals }) => {
+        const value = stats[key] ?? 0;
+        const rank = goals.filter((goal) => value >= goal).length;
+        const current = careerNumber(value, unit);
+        const next = goals[rank];
+        const detail = next ? label + ' ' + current + ' / ' + careerNumber(next, unit) + ' ' + unit
+                            : label + ' ' + current + ' ' + unit;
+        return { key, title: rank ? title : '通算' + label, rank, detail, total: goals.length };
+    });
+}
+
+// 解除数、効果音、鬼の解放判定には通算の各段階を1個ずつ数える。
 export function achievements() {
     const list: { title: string; detail: string; group: string; done: boolean; progress: string; key?: string; goal?: number }[] = [];
-    let group = '走行';
+    let group = '通算';
     function add(key: string, title: string, detail: string, goal = 1, count = stats[key] ?? 0) {
         const value = Math.floor(count);
         const progress = goal === 1 ? '' : Math.min(goal, value).toLocaleString('ja-JP') + ' / ' + goal.toLocaleString('ja-JP');
         list.push({ key, goal, title, detail, group, done: value >= goal, progress });
     }
 
-    add('runs', '最初のチェッカー', '初めて3周を完走');
-    add('runs', '常連ドライバー', '通算10回完走', 10);
-    add('runs', '百戦錬磨', '通算100回完走', 100);
-    for (const meters of [10000, 50000, 100000, 300000, 1000000]) {
-        add('meters', meters / 1000 + ' km 走破', '累計走行距離 ' + meters.toLocaleString('ja-JP') + ' m', meters);
+    for (const { key, title, label, unit, goals } of careers) {
+        for (const goal of goals) add(key, title, label + ' ' + careerNumber(goal, unit) + unit, goal);
     }
+
+    group = '走行';
     add('long', '遠回りも楽しい', 'ロングを完走');
     add('endurance', '鉄のスタミナ', '耐久を完走');
     add('cleanWall', 'ラインの達人', '壁に一度も当たらず完走');
@@ -84,9 +96,6 @@ export function achievements() {
 
     group = '対戦';
     add('podium', '表彰台へ', 'CPレースで3位以内');
-    add('wins', '初めての王冠', 'CPレースで初優勝');
-    add('wins', '勝利の方程式', 'CPレースで通算10勝', 10);
-    add('wins', '伝説のレーサー', 'CPレースで通算50勝', 50);
     options.level.forEach((name, i) => add('level' + i, name + 'を制覇', 'CP「' + name + '」に勝利'));
     add('fullGrid', '最後尾から頂点へ', 'CP11台に勝利');
     add('noItems', '腕一本で勝負', 'アイテムを出現させ、1個も取らずに優勝');
@@ -97,16 +106,7 @@ export function achievements() {
     add('final', '鬼に金棒', '障害物「すべて」で鬼11台に勝利');
 
     group = '技術';
-    add('dash', 'ロケット発進', 'スタートダッシュ成功');
-    add('dash', 'スタート職人', 'スタートダッシュを通算10回成功', 10);
-    add('drifts', '火花の一歩', 'ドリフト加速に成功');
-    add('drifts', '横滑り名人', 'ドリフト加速を通算50回成功', 50);
-    add('drifts', 'コーナーの魔術師', 'ドリフト加速を通算300回成功', 300);
     add('combo', '火花の祭典', '1レースでドリフト加速を10回成功', 10);
-    add('pads', '青い矢印', '加速パネルを通算30回踏む', 30);
-    add('turbos', '全開ターボ', 'ターボを通算10個取る', 10);
-    add('blocks', '守りの盾', 'シールドで障害物を防ぐ');
-    add('blocks', '鉄壁', 'シールドで通算10回防ぐ', 10);
     add('boostSet', '加速のフルコース', '1レースでダッシュ・ドリフト加速・パネル・ターボをすべて使う');
 
     group = 'コース';
@@ -115,24 +115,20 @@ export function achievements() {
         add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
     }
 
-    // 道幅を問わず、ロング3周の最速記録で4つのメダルと「達人」を判定する。
+    // タイム目標はコースごとに独立した2枠。道幅を問わずロング3周の最速記録で判定する。
     group = 'タイム';
-    add('trial', '自分との勝負', 'タイムアタックを完走');
-    add('improved', '昨日の自分を越えて', 'タイムアタックで過去の自己ベストを更新');
-    const medals = ['ブロンズ', 'シルバー', 'ゴールド', 'プラチナ'];
     options.course.forEach((name, i) => {
         const best = stats[trialKey(i)];
-        longTargets[i].forEach((seconds, tier) => {
-            const master = tier === medals.length;
-            const title = master ? name + 'の達人' : name + '・' + medals[tier];
+        const master = masterTimes[i];
+        for (const seconds of [master + 40, master]) {
+            const title = seconds === master ? name + 'の達人' : name + 'の挑戦者';
             const detail = 'タイムアタックでロング3周 ' + seconds + ' 秒以内';
             const earned = best > 0 && best <= seconds;
-            // 旧条件から引き継ぐのはメダルだけ。達人にはロングでの実際の記録が必要。
-            const inherited = !master && stats['legacyMedals' + i] > tier;
+            const inherited = seconds !== master && stats['legacyMedals' + i] > 0;
             let progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
             if (inherited && !earned) progress = '旧条件で達成';
             list.push({ title, detail, group, done: earned || inherited, progress });
-        });
+        }
     });
 
     // ぶつかった数は1レースの最多記録。別のレースでの接触は足さない。
@@ -180,8 +176,8 @@ export function achievements() {
     add('allEnd', '耐久王', '全コースで耐久を完走', options.course.length, countKinds('end', options.course.length));
     add('streak', '負け知らず', '完走したCPレースで5連勝', 5);
     add('streak', '連勝街道', '完走したCPレースで10連勝', 10);
-    add('improve1', '秒の壁', 'タイムアタックの自己ベストを一度に1秒以上更新');
-    add('improve5', '大幅短縮', 'タイムアタックの自己ベストを一度に5秒以上更新');
+    add('trial', '自分との勝負', 'タイムアタックを完走');
+    add('improved', '昨日の自分を越えて', 'タイムアタックで過去の自己ベストを更新');
     add('even', 'メトロノーム', 'タイムアタックで3周の最速と最遅の差が1秒以内');
     add('faster', '尻上がり', 'タイムアタックで毎周前の周より速く走る');
 
@@ -325,12 +321,7 @@ function recordTrial(finish: number, previousBest: number, splits: number[]) {
     const key = trialKey(settings.course);
     const hundredths = Math.round(finish * 100);
     stats[key] = Math.min(stats[key] ?? Infinity, hundredths / 100);
-    if (previousBest && finish < previousBest) {
-        stats.improved = 1;
-        const gain = Math.round(previousBest * 100) - hundredths;
-        if (gain >= 100) stats.improve1 = 1;
-        if (gain >= 500) stats.improve5 = 1;
-    }
+    if (previousBest && finish < previousBest) stats.improved = 1;
 
     if (splits.length !== 3) return;
     const laps = splits.map((t, i) => Math.round((t - (splits[i - 1] ?? 0)) * 100));

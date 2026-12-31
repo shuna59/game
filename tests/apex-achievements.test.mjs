@@ -20,7 +20,7 @@ test('モードと出現条件を守り、同じ実績を二度解除しない',
     assert.deepEqual(options.level, ['弱い', '普通', '強い', 'ゲキムズ', '鬼']);
     Object.assign(settings, { mode: 1, level: 3 });
     recordFinish({ ...kart, finish: 115 }, 1, 3660, 0);
-    assert.equal(achievements().filter((a) => a.group === 'タイム' && a.done).length, 3);
+    assert.equal(achievements().filter((a) => a.group === 'タイム' && a.done).length, 1);
     assert.equal(done('ゲキムズを制覇'), false);
     assert.equal(recordFinish({ ...kart, finish: 115 }, 1, 3660, 115).length, 0);
 
@@ -33,7 +33,7 @@ test('モードと出現条件を守り、同じ実績を二度解除しない',
     assert.ok(!done('無傷のロングラン') && !done('腕一本で勝負'));
     recordFinish(kart, 1, 3600, 0);
     assert.ok(done('無傷のロングラン') && done('腕一本で勝負'));
-    assert.ok(done('10 km 走破'));
+    assert.ok(done('果てなき道'));
     assert.equal(oniUnlocked(), false);
 });
 
@@ -70,12 +70,12 @@ test('ロングのタイム目標は境界を含み、3周の通過時刻から�
     const done = (name) => achievements().some((a) => a.title === name && a.done);
     Object.assign(settings, { mode: 1, course: 0, scale: 1 });
     recordFinish({ ...kart, finish: 125 }, 1, 3600, 130, [42, 83.7, 125]);
-    assert.ok(done('大幅短縮') && done('メトロノーム') && done('尻上がり'));
-    assert.ok(done('サンセット・コーブ・ブロンズ') && !done('サンセット・コーブ・シルバー'));
-    recordFinish({ ...kart, finish: 95.01 }, 1, 3600, 125);
-    assert.ok(done('サンセット・コーブ・ゴールド') && !done('サンセット・コーブ・プラチナ'));
-    recordFinish({ ...kart, finish: 95 }, 1, 3600, 95.01);
-    assert.ok(done('サンセット・コーブ・プラチナ'));
+    assert.ok(done('昨日の自分を越えて') && done('メトロノーム') && done('尻上がり'));
+    assert.ok(done('サンセット・コーブの挑戦者') && !done('サンセット・コーブの達人'));
+    recordFinish({ ...kart, finish: 89.01 }, 1, 3600, 125);
+    assert.ok(!done('サンセット・コーブの達人'));
+    recordFinish({ ...kart, finish: 89 }, 1, 3600, 89.01);
+    assert.ok(done('サンセット・コーブの達人'));
 });
 
 test('壁をこすり続けても1回。離れて当たり直したら2回、次のレースは0回', async () => {
@@ -191,7 +191,7 @@ test('全6コースでタイムアタックはロング固定、CPは選択し�
     }
 });
 
-test('旧条件の解除数を引き継ぎ、標準の自己記録をロングに混ぜない', async () => {
+test('旧条件は通常枠だけに引き継ぎ、標準の自己記録をロングに混ぜない', async () => {
     const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     const data = { time0: 70, 'time0-1': 125, 'time0-2': 120, time1: 100 };
     const storage = {
@@ -202,13 +202,13 @@ test('旧条件の解除数を引き継ぎ、標準の自己記録をロング�
     try {
         const old = await vite.ssrLoadModule('/games/apex/achievements.ts?legacy');
         const medals = old.achievements().filter((a) => a.group === 'タイム' && a.done);
-        assert.equal(medals.length, 6);
+        assert.equal(medals.length, 2);
         assert.ok(medals.some((a) => a.progress === '最速 125.00 秒'));
         assert.ok(medals.every((a) => !a.progress.includes('70.00')));
         Object.assign(settings, { mode: 1, course: 1, scale: 2 });
         old.recordFinish({ ...kart, finish: 180 }, 1, 5500, 0);
         const next = await vite.ssrLoadModule('/games/apex/achievements.ts?reload');
-        assert.equal(next.achievements().filter((a) => a.title.startsWith('スカイ・ストレート・') && a.group === 'タイム' && a.done).length, 2);
+        assert.equal(next.achievements().filter((a) => a.title.startsWith('スカイ・ストレートの') && a.group === 'タイム' && a.done).length, 1);
         assert.equal(data['time1-1'], 180);
         assert.equal(data.endurance, undefined);
         assert.equal(data.long, 1);
@@ -223,6 +223,7 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     const targets = [89, 125, 136, 93, 128, 183];
     const all = awards.achievements();
     assert.equal(all.length, 150);
+    assert.equal(all.filter((a) => a.group === 'タイム').length, 12);
     assert.equal(all.filter((a) => a.group === '珍プレー').length, 8);
     assert.equal(all.filter((a) => a.group === '難関').length, 6);
 
@@ -239,4 +240,44 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
         assert.ok(earned.some((a) => a.title === title));
         assert.equal(master().done, true);
     }
+});
+
+test('通算8枚にまとめても150個の実績と各段階の解除数を保つ', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
+    const cards = () => awards.careerCards();
+    assert.equal(cards().length, 8);
+    assert.equal(awards.achievements().length, 150);
+    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 40);
+    assert.ok(cards().every((card) => card.rank === 0));
+    Object.assign(settings, { mode: 1, course: 0 });
+    const drift = () => cards().find((card) => card.key === 'drifts');
+
+    // 初達成で名前が現れ、2段階目に進んでも変わらない。
+    assert.equal(drift().title, '通算ドリフト加速');
+    const finish = (driftBoosts) => awards.recordFinish({ ...kart, driftBoosts }, 1, 3660, 0);
+    finish(1);
+    assert.equal(drift().rank, 1);
+    assert.equal(drift().title, '横滑り名人');
+    assert.match(cards()[0].detail, /3.66 \/ 10 km/);
+    assert.ok(finish(9).some((a) => a.key === 'drifts'));
+    assert.equal(drift().rank, 2);
+    assert.equal(drift().title, '横滑り名人');
+    finish(40);
+    assert.equal(drift().rank, 3);
+    finish(100);
+    assert.equal(drift().rank, 4);
+    finish(150);
+    assert.equal(drift().rank, 5);
+    assert.equal(drift().title, '横滑り名人');
+    assert.equal(awards.achievements().filter((a) => a.key === 'drifts' && a.done).length, 5);
+});
+
+test('通算の複数の段階を同時に達成しても、同じカードの進捗を更新する', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?severalGoals');
+    Object.assign(settings, { mode: 1, course: 0 });
+    const earned = awards.recordFinish({ ...kart, driftBoosts: 51 }, 1, 3660, 0);
+    assert.equal(earned.filter((a) => a.key === 'drifts').length, 3);
+    const driftCards = awards.careerCards().filter((card) => card.key === 'drifts');
+    assert.equal(driftCards.length, 1);
+    assert.equal(driftCards[0].rank, 3);
 });
