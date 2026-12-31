@@ -47,7 +47,7 @@ export function deleteAchievements() {
 const careers = [
     { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 500000, 3000000, 10000000] },
     { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 300, 900, 3000] },
-    { key: 'careerHits', title: '衝撃のベテラン', label: '障害物衝突（シールド除外）', unit: '回', goals: [10, 50, 300, 1000, 3000] },
+    { key: 'careerHits', title: '衝撃のベテラン', label: '障害物衝突（シールド除外）', unit: '回', goals: [5, 25, 100, 300, 1000] },
     { key: 'runs', title: '最初のチェッカー', label: '完走', unit: '回', goals: [1, 5, 50, 300, 1000] },
     { key: 'wins', title: '勝利の方程式', label: 'CPレース', unit: '勝', goals: [1, 5, 25, 150, 500] },
     { key: 'dash', title: 'ロケット発進', label: 'スタートダッシュ', unit: '回', goals: [1, 3, 10, 30, 100] },

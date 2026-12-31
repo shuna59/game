@@ -371,18 +371,20 @@ test('対向車は1レースの最多記録、通算の衝突はシールドと�
     drive(1);
     drive(2);
     assert.equal(cars(), 1);
+    assert.equal(total().left, '2回');
+    assert.equal(total().rank, 0);
     drive(3);
     assert.equal(cars(), 2);
-    assert.equal(total().left, '4回');
-    assert.equal(total().rank, 0);
+    assert.equal(total().rank, 1);
+    assert.equal(total().left, '19回');
     drive(5);
     assert.equal(cars(), 3);
     assert.equal(total().rank, 1);
-    assert.equal(total().left, '39回');
-    assert.deepEqual(total().targets, ['10 回', '50 回', '300 回', '1,000 回', '3,000 回']);
+    assert.equal(total().left, '14回');
+    assert.deepEqual(total().targets, ['5 回', '25 回', '100 回', '300 回', '1,000 回']);
     settings.mode = 1;
     drive(5);
-    assert.equal(total().left, '39回');
+    assert.equal(total().left, '14回');
 });
 
 test('各コースのタイムは1枚で銀から金に更新し、今回の解除にも重複表示しない', async () => {
@@ -403,4 +405,24 @@ test('各コースのタイムは1枚で銀から金に更新し、今回の解�
     assert.match(gold.title, /の達人$/);
     assert.equal(challengeCards('今回の解除', recent).filter(c => c.title === gold.title).length, 1);
     assert.ok(!challengeCards('未解除', []).some(c => c.title === gold.title));
+});
+
+test('保存済みの衝突数を新しい基準で読み直し、各段階の境界で昇格する', async () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    try {
+        const goals = [5, 25, 100, 300, 1000];
+        for (const [i, goal] of goals.entries()) {
+            for (const count of [goal - 1, goal]) {
+                const storage = { getItem: () => JSON.stringify({ careerHits: count }) };
+                Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+                const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?hits=' + count);
+                const card = awards.careerCards().find(item => item.key === 'careerHits');
+                assert.equal(card.rank, count === goal ? i + 1 : i);
+                if (count < goal) assert.equal(card.left, '1回');
+            }
+        }
+    } finally {
+        if (before) Object.defineProperty(globalThis, 'localStorage', before);
+        else delete globalThis.localStorage;
+    }
 });
