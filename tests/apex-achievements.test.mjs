@@ -515,3 +515,17 @@ test('王者カードは完走で銀、初優勝で金、5勝で虹。季節やC
         else delete globalThis.localStorage;
     }
 });
+
+test('段階のある実績を上に集め、単独の珍プレーと難関を最後に並べる', async () => {
+    const { challengeCards } = await load('awardCards');
+    const all = challengeCards('すべて', []);
+    const section = card => {
+        if ('steps' in card) return 0;
+        return ['珍プレー', '難関'].includes(card.group) ? 2 : 1;
+    };
+    assert.deepEqual([...new Set(all.map(section))], [0, 1, 2]);
+    for (const group of ['すべて', '未解除', '解除済み', '珍プレー', '難関']) {
+        const order = challengeCards(group, []).map(section);
+        assert.deepEqual(order, [...order].sort());
+    }
+});

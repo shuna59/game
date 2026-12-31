@@ -133,7 +133,10 @@ export function challengeCards(group: string, recent: Award[]): (RankCard | Awar
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(award);
     }
-    const cards: (RankCard | Award)[] = [];
+    // ランクが上がる実績を先に並べる。解除のたびに場所が変わらないよう、種類の中では元の順を保つ。
+    const ranked: RankCard[] = [];
+    const singles: Award[] = [];
+    const special: Award[] = [];
     for (const [key, levels] of groups) {
         // win0 と course0 のように、同じ番号のコースだけを組み合わせる。
         const finish = /^win[0-9]+$/.test(key) ? groups.get('course' + key.slice(3))?.[0] : undefined;
@@ -144,10 +147,18 @@ export function challengeCards(group: string, recent: Award[]): (RankCard | Awar
         } else if (group === '解除済み') {
             if (!finish?.done && !levels.some(a => a.done)) continue;
         } else if (group !== 'すべて' && !levels.some(a => a.group === group)) continue;
-        if (finish) cards.push(championCard(finish, levels));
+
+        if (finish) ranked.push(championCard(finish, levels));
         else if (collections.has(levels[0].key)) {
-            cards.push(collectionCard(key, levels, group === '今回の解除' ? recent : []));
-        } else cards.push(levels.length === 1 ? levels[0] : rankedCard(levels));
+            ranked.push(collectionCard(key, levels, group === '今回の解除' ? recent : []));
+        } else if (levels.length > 1) {
+            ranked.push(rankedCard(levels));
+        } else {
+            // 単独の珍プレーと難関は一覧の最後に集める。
+            const award = levels[0];
+            if (award.group === '珍プレー' || award.group === '難関') special.push(award);
+            else singles.push(award);
+        }
     }
-    return cards;
+    return [...ranked, ...singles, ...special];
 }
