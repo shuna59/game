@@ -45,7 +45,7 @@ test('鬼は実績100個で解放し、一度に100個を超えても選べる',
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {
-    assert.equal(achievements().length, 205);
+    assert.equal(achievements().length, 217);
     Object.assign(settings, { mode: 0, course: 0, opponents: 1, level: 1, obstacles: 3 });
     const bumps = { ...kart, wallHits: 4, hazards: 5, blocks: 1, shields: 1, barriers: 4 };
     for (let i = 0; i < 2; i++) recordFinish(bumps, 7, 3600, 0);
@@ -72,9 +72,9 @@ test('ロングのタイム目標は境界を含み、3周の通過時刻から�
     recordFinish({ ...kart, finish: 125 }, 1, 3600, 130, [42, 83.7, 125]);
     assert.ok(done('昨日の自分を越えて') && done('メトロノーム') && done('尻上がり'));
     assert.ok(done('サンセット・コーブの挑戦者') && !done('サンセット・コーブの達人'));
-    recordFinish({ ...kart, finish: 89.01 }, 1, 3600, 125);
+    recordFinish({ ...kart, finish: 94.01 }, 1, 3600, 125);
     assert.ok(!done('サンセット・コーブの達人'));
-    recordFinish({ ...kart, finish: 89 }, 1, 3600, 89.01);
+    recordFinish({ ...kart, finish: 94 }, 1, 3600, 94.01);
     assert.ok(done('サンセット・コーブの達人'));
 });
 
@@ -220,10 +220,10 @@ test('旧条件は通常枠だけに引き継ぎ、標準の自己記録をロ�
 
 test('6コースの達人はロングの目標ちょうどで解除し、0.01秒超過やCPレースは対象外', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
-    const targets = [89, 125, 136, 93, 128, 183];
+    const targets = [94, 130, 141, 98, 133, 188];
     const all = awards.achievements();
-    assert.equal(all.length, 205);
-    assert.equal(all.filter((a) => a.group === 'タイム').length, 12);
+    assert.equal(all.length, 217);
+    assert.equal(all.filter((a) => a.group === 'タイム').length, 24);
     assert.equal(all.filter((a) => a.group === '珍プレー').length, 22);
     assert.equal(all.filter((a) => a.group === '難関').length, 12);
 
@@ -242,11 +242,11 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     }
 });
 
-test('通算13枚にまとめても205個の実績と各段階の解除数を保つ', async () => {
+test('通算13枚にまとめても217個の実績と各段階の解除数を保つ', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
     const cards = () => awards.careerCards();
     assert.equal(cards().length, 13);
-    assert.equal(awards.achievements().length, 205);
+    assert.equal(awards.achievements().length, 217);
     assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 65);
     assert.ok(cards().every((card) => card.rank === 0));
     Object.assign(settings, { mode: 1, course: 0 });
@@ -321,7 +321,7 @@ test('回避の通算は出現設定、接触、普通以上の優勝をそれ�
     assert.ok(done('dodge2') && !done('dodge1'));
     settings.level = 0;
     finish(1);
-    assert.deepEqual(ranks(), [0, 1, 0, 0]);
+    assert.deepEqual(ranks(), [1, 1, 0, 0]);
     settings.level = 1;
     finish(1);
     assert.deepEqual(ranks(), [1, 1, 1, 1]);
@@ -331,7 +331,7 @@ test('回避の通算は出現設定、接触、普通以上の優勝をそれ�
     assert.deepEqual(ranks(), [1, 2, 1, 2]);
     finish(1, { turbos: 1 });
     finish(1, { shields: 1 });
-    assert.deepEqual(ranks(), [1, 2, 2, 2]);
+    assert.deepEqual(ranks(), [2, 2, 2, 2]);
 });
 
 test('復活した珍プレーと難関は1レースの順位や接触数で決まる', async () => {
@@ -387,24 +387,43 @@ test('対向車は1レースの最多記録、通算の衝突はシールドと�
     assert.equal(total().left, '14回');
 });
 
-test('各コースのタイムは1枚で銀から金に更新し、今回の解除にも重複表示しない', async () => {
+test('完走から伝説までを1枚にまとめ、一度に複数の段階を解除しても重複表示しない', async () => {
     const { challengeCards } = await load('awardCards');
     const times = () => challengeCards('タイム', []);
-    Object.assign(settings, { mode: 1, course: 5 });
+    Object.assign(settings, { mode: 0, course: 5 });
     assert.equal(times().length, 6);
-    recordFinish({ ...kart, finish: 223 }, 1, 3600, 0);
-    const silver = times()[5];
-    assert.equal(silver.rank, 1);
-    assert.equal(silver.steps[0].color, 3);
-    assert.match(silver.title, /の挑戦者$/);
-    assert.match(silver.detail, /183 秒/);
-    const recent = recordFinish({ ...kart, finish: 183 }, 1, 3600, 223);
+    recordFinish(kart, 2, 3600, 0);
+    const first = times()[5];
+    assert.equal(first.rank, 1);
+    assert.deepEqual(first.steps.map(s => s.color), [1, 2, 3, 4, 5]);
+    assert.match(first.detail, /挑戦者.*223 秒/);
+    settings.mode = 1;
+    const recent = recordFinish({ ...kart, finish: 188 }, 1, 3600, 0);
     const gold = times()[5];
-    assert.equal(gold.rank, 2);
-    assert.equal(gold.steps[1].color, 4);
+    assert.equal(gold.rank, 4);
     assert.match(gold.title, /の達人$/);
+    assert.match(gold.detail, /伝説.*178 秒/);
     assert.equal(challengeCards('今回の解除', recent).filter(c => c.title === gold.title).length, 1);
-    assert.ok(!challengeCards('未解除', []).some(c => c.title === gold.title));
+    recordFinish({ ...kart, finish: 178 }, 1, 3600, 188);
+    const rainbow = times()[5];
+    assert.equal(rainbow.rank, 5);
+    assert.match(rainbow.title, /の伝説$/);
+    assert.ok(!challengeCards('未解除', []).some(c => c.title === rainbow.title));
+});
+
+test('全6コースで各称号の目標ちょうどなら解除、0.01秒超過なら未解除', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?tiers');
+    const times = [129, 165, 176, 133, 168, 223];
+    for (const [course, base] of times.entries()) {
+        Object.assign(settings, { mode: 1, course });
+        for (const [tier, delta] of Object.entries({ 挑戦者: 0, 常連: 15, 達人: 35, 伝説: 45 })) {
+            const earned = () => awards.achievements().find(a => a.title === options.course[course] + 'の' + tier).done;
+            awards.recordFinish({ ...kart, finish: base - delta + 0.01 }, 1, 3600, 0);
+            assert.equal(earned(), false);
+            awards.recordFinish({ ...kart, finish: base - delta }, 1, 3600, 0);
+            assert.equal(earned(), true);
+        }
+    }
 });
 
 test('保存済みの衝突数を新しい基準で読み直し、各段階の境界で昇格する', async () => {
@@ -425,4 +444,22 @@ test('保存済みの衝突数を新しい基準で読み直し、各段階の�
         if (before) Object.defineProperty(globalThis, 'localStorage', before);
         else delete globalThis.localStorage;
     }
+});
+
+test('無接触とアイテム未取得の完走・優勝は各50回でプラチナになる', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?avoidanceRanks');
+    Object.assign(settings, { mode: 0, level: 1, obstacles: 3, items: 3 });
+    const keys = ['cleanRuns', 'skipRuns', 'cleanWins', 'skipWins'];
+    const cards = () => awards.careerCards().filter(card => keys.includes(card.key));
+
+    // 4条件を同時に満たし、各ランクの直前と達成時の表示を確かめる。
+    for (let count = 1; count <= 50; count++) {
+        awards.recordFinish(kart, 1, 3600, 0);
+        for (const card of cards()) {
+            const goals = card.key.endsWith('Runs') ? [1, 5, 12, 25, 50] : [1, 3, 8, 20, 50];
+            assert.equal(card.rank, goals.filter(goal => goal <= count).length);
+            if (count === 49) assert.equal(card.left, '1回');
+        }
+    }
+    assert.deepEqual(cards().map(card => card.rank), [5, 5, 5, 5]);
 });

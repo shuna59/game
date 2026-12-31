@@ -15,11 +15,11 @@ try {
     // 保存データが読めないときも、この画面で新しく記録を始められる。
 }
 
-// コース選択の順に、ロング3周の達人タイムを秒で指定する。通常の目標は40秒長い。
-const masterTimes = [89, 125, 136, 93, 128, 183];
+// コース選択の順に、ロング3周の挑戦者の目標を秒で指定する。
+const challengerTimes = [129, 165, 176, 133, 168, 223];
 
 // 末尾の1はロングの番号。以前のロングの自己記録もそのまま使う。
-function trialKey(course: number) {
+export function trialKey(course: number) {
     return 'time' + course + '-1';
 }
 
@@ -54,10 +54,10 @@ const careers = [
     { key: 'pads', title: '青い矢印', label: '加速パネル', unit: '回', goals: [1, 5, 20, 90, 300] },
     { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 10, 30, 100] },
     { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 10, 30, 100] },
-    { key: 'cleanRuns', title: 'すり抜け名人', label: '障害物あり・無接触完走', unit: '回', goals: [3, 10, 30, 90, 300] },
-    { key: 'skipRuns', title: '寄り道しない主義', label: 'アイテムあり・未取得完走', unit: '回', goals: [1, 5, 25, 75, 250] },
-    { key: 'cleanWins', title: '華麗なる回避', label: '普通以上・障害物あり・無接触優勝', unit: '回', goals: [1, 3, 10, 30, 100] },
-    { key: 'skipWins', title: '自力の王冠', label: '普通以上・アイテムあり・未取得優勝', unit: '回', goals: [1, 3, 10, 30, 100] },
+    { key: 'cleanRuns', title: 'すり抜け名人', label: '障害物あり・無接触完走', unit: '回', goals: [1, 5, 12, 25, 50] },
+    { key: 'skipRuns', title: '寄り道しない主義', label: 'アイテムあり・未取得完走', unit: '回', goals: [1, 5, 12, 25, 50] },
+    { key: 'cleanWins', title: '華麗なる回避', label: '普通以上・障害物あり・無接触優勝', unit: '回', goals: [1, 3, 8, 20, 50] },
+    { key: 'skipWins', title: '自力の王冠', label: '普通以上・アイテムあり・未取得優勝', unit: '回', goals: [1, 3, 8, 20, 50] },
 ];
 
 // 距離はメートルで判定し、表示だけkmに直す。切り捨てて目標の直前で達成に見えないようにする。
@@ -92,7 +92,7 @@ export function careerCards() {
 
 // 解除数、効果音、鬼の解放判定には通算の各段階を1個ずつ数える。
 export function achievements() {
-    const list: { title: string; detail: string; group: string; done: boolean; progress: string; key: string; goal?: number; value?: number }[] = [];
+    const list: { title: string; detail: string; group: string; done: boolean; progress: string; key: string; goal?: number; value?: number; tier?: string }[] = [];
     let group = '通算';
     function add(key: string, title: string, detail: string, goal = 1, count = stats[key] ?? 0) {
         const value = Math.floor(count);
@@ -129,23 +129,28 @@ export function achievements() {
 
     group = 'コース';
     for (const [i, name] of options.course.entries()) {
-        add('course' + i, name, 'このコースを完走');
+        // 古いセーブにタイムだけ残っているときも、完走の段階を飛ばさない。
+        const finished = stats['course' + i] || stats[trialKey(i)] || stats['legacyMedals' + i];
+        add('course' + i, name, 'CPレースかタイムアタックで完走', 1, Number(!!finished));
         add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
     }
 
-    // 各コースのタイム目標は1枚にまとめ、解除は2段階で数える。道幅を問わずロング3周の最速記録で判定する。
+    // 完走の次の4段階は、道幅を問わずタイムアタックのロング3周の最速記録で判定する。
     group = 'タイム';
     options.course.forEach((name, i) => {
         const best = stats[trialKey(i)];
-        const master = masterTimes[i];
-        for (const seconds of [master + 40, master]) {
-            const title = seconds === master ? name + 'の達人' : name + 'の挑戦者';
+        const challenger = challengerTimes[i];
+        // 以前は挑戦者より40秒速かった達人を5秒緩め、伝説は新しい達人より10秒速くする。
+        const master = challenger - 35;
+        const targets = { 挑戦者: challenger, 常連: challenger - 15, 達人: master, 伝説: master - 10 };
+        for (const [tier, seconds] of Object.entries(targets)) {
+            const title = name + 'の' + tier;
             const detail = 'タイムアタックでロング3周 ' + seconds + ' 秒以内';
             const earned = best > 0 && best <= seconds;
-            const inherited = seconds !== master && stats['legacyMedals' + i] > 0;
+            const inherited = tier === '挑戦者' && stats['legacyMedals' + i] > 0;
             let progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
             if (inherited && !earned) progress = '旧条件で達成';
-            list.push({ key: trialKey(i), value: best, title, detail, group, done: earned || inherited, progress });
+            list.push({ key: trialKey(i), value: best, tier, title, detail, group, done: earned || inherited, progress });
         }
     });
 

@@ -1,5 +1,5 @@
 // 解除数は各目標を1個ずつ数え、一覧では同じ記録の目標を1枚にまとめる。
-import { achievements, careerCards } from './achievements';
+import { achievements, careerCards, trialKey } from './achievements';
 import { options } from './settings';
 
 type Award = ReturnType<typeof achievements>[number];
@@ -36,18 +36,19 @@ const firstStep: Record<string, string> = {
     narrow: 'cleanWall', samplerWin: 'sampler', pure: 'noItems', improved: 'trial',
     allWins: 'allCourses', oniBare: 'noItems',
 };
-for (const i of options.course.keys()) firstStep['win' + i] = 'course' + i;
+// 完走はタイムカードの最初の段階にする。CP優勝は別の条件なので独立した枠に残す。
+for (const i of options.course.keys()) firstStep[trialKey(i)] = 'course' + i;
 
-// タイムは銀と金、3段階の回数目標は銅・銀・金を使う。
+// コース称号は普通から虹、回数目標は金を最後にして2〜3色を使う。
 function rankedCard(levels: Award[]): RankCard {
     const rank = levels.filter(a => a.done).length;
     const first = levels[0];
-    const isTime = first.group === 'タイム';
+    const isTime = levels[1].group === 'タイム';
     const nextGoal = levels[rank];
     const title = levels[Math.max(0, rank - 1)].title;
     const steps = levels.map((a, i) => {
-        const color = 5 - levels.length + i;
-        const name = isTime ? (i === 0 ? '挑戦者' : '達人') : medals[color - 1];
+        const color = isTime ? i + 1 : 5 - levels.length + i;
+        const name = isTime ? (a.tier ?? '完走') : medals[color - 1];
         return { color, name, target: a.detail };
     });
 
@@ -55,8 +56,9 @@ function rankedCard(levels: Award[]): RankCard {
     let current = rank + ' / ' + levels.length + ' 段階達成';
     let fraction = rank / levels.length;
     if (isTime) {
-        current = first.value ? '最速 ' + first.value.toFixed(2) + ' 秒' : 'ロングの記録なし';
-        if (first.progress === '旧条件で達成') current += '（挑戦者は旧条件で達成）';
+        const challenger = levels[1];
+        current = challenger.value ? '最速 ' + challenger.value.toFixed(2) + ' 秒' : 'ロングの記録なし';
+        if (challenger.progress === '旧条件で達成') current += '（挑戦者は旧条件で達成）';
     } else if (first.key === 'allCourses') {
         const target = nextGoal ?? levels[1];
         current = (rank ? '優勝 ' : '完走 ') + target.progress + ' コース';
@@ -67,12 +69,12 @@ function rankedCard(levels: Award[]): RankCard {
         if (nextGoal?.goal) fraction = value / nextGoal.goal;
     }
     const next = nextGoal ? '次は' + steps[rank].name + '　' + nextGoal.detail : '全段階クリア！';
-    const detail = nextGoal ? '次の目標：' + nextGoal.detail : levels[rank - 1].detail;
+    const detail = nextGoal ? next : levels[rank - 1].detail;
     const showRecord = isTime || (first.goal ?? 0) > 1;
     return { title, rank, steps, next, current, fraction, detail: showRecord ? current + '　' + detail : detail };
 }
 
-// 絞り込みはまとめた後に行う。今回達人になったときも、挑戦者を含めて2/2と表示できる。
+// 絞り込みはまとめた後に行う。一度に複数の称号を取ったときも、コースごとに1枚だけ表示する。
 export function challengeCards(group: string, recent: Award[]): (RankCard | Award)[] {
     const groups = new Map<string, Award[]>();
     for (const award of achievements()) {
