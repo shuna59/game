@@ -36,7 +36,7 @@ export function refreshTrophies(newAwards: typeof recent = []) {
     recent = newAwards;
     const all = achievements();
     const count = all.filter((a) => a.done).length;
-    const unlocked = oniUnlocked();
+    const unlocked = oniUnlocked(count);
     open.textContent = '★ 実績 ' + count + ' / ' + all.length;
     gallery.querySelector('h2')!.textContent = '実績　' + count + ' / ' + all.length;
     gallery.querySelector('progress')!.value = count / all.length;

@@ -34,14 +34,14 @@ test('モードと出現条件を守り、同じ実績を二度解除しない',
     recordFinish(kart, 1, 3600, 0);
     assert.ok(done('無傷のロングラン') && done('腕一本で勝負'));
     assert.ok(done('10 km 走破'));
-
-    // 新しいコースの完走で21個から22個に変わった瞬間だけ、鬼を解放する。
-    assert.equal(achievements().filter((a) => a.done).length, oniGoal - 1);
     assert.equal(oniUnlocked(), false);
-    settings.course = 1;
-    recordFinish(kart, 5, 3600, 0);
-    assert.equal(achievements().filter((a) => a.done).length, oniGoal);
-    assert.ok(oniUnlocked());
+});
+
+test('鬼は実績100個で解放し、一度に100個を超えても選べる', () => {
+    assert.equal(oniGoal, 100);
+    assert.equal(oniUnlocked(99), false);
+    assert.equal(oniUnlocked(100), true);
+    assert.equal(oniUnlocked(101), true);
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {

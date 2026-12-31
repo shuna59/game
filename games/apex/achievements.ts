@@ -3,7 +3,7 @@ import { climate, seasons, hours } from './climate';
 import { options, settings, solo, opponents as opponentCounts } from './settings';
 import type { Kart } from './race';
 
-export const oniGoal = 22;
+export const oniGoal = 100;
 const saveKey = 'apexAchievements.v1';
 const stats: Record<string, number> = {};
 try {
@@ -163,8 +163,8 @@ export function achievements() {
     return list;
 }
 
-export function oniUnlocked() {
-    return achievements().filter((a) => a.done).length >= oniGoal;
+export function oniUnlocked(count = achievements().filter((a) => a.done).length) {
+    return count >= oniGoal;
 }
 
 // 既存の標準コースの記録は同じ名前で読み、長さが違う記録は分ける。
