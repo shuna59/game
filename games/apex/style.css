@@ -852,29 +852,58 @@ main:has(#quick:not([hidden])) h1 {
 }
 #confirm-delete #accept-delete { background: #b72d34; }
 
-/* 通算も通常の実績と同じ1枠。初達成は普通の枠で、2段階目から枠の色だけを変える。 */
+/* 通算の枠と背景を同じランクの色にする。文字の下は暗く、右側に金属の光を残す。 */
 #gallery li.career {
     position: relative;
-    padding: 10px 58px 10px 12px;
+    padding: 10px 66px 10px 12px;
     align-content: center;
     min-height: 70px;
+    --accent: #b4c9de;
 }
+#gallery .career[data-rank="1"], #career-info li[data-rank="1"] {
+    --accent: #a4e5ff;
+    --rim: linear-gradient(120deg, #639dc8, #9edfff, #5288bb);
+    --surface: linear-gradient(115deg, #143451, #1b5171);
+}
+#gallery .career[data-rank="2"], #career-info li[data-rank="2"] {
+    --accent: #ffca9b;
+    --rim: linear-gradient(120deg, #ffbc84, #c67b46, #ffbd8f);
+    --surface: linear-gradient(115deg, #49271e, #72391e 62%, #8f4927 83%, #66331f);
+}
+#gallery .career[data-rank="3"], #career-info li[data-rank="3"] {
+    --accent: #f3f8ff;
+    --rim: linear-gradient(120deg, #a6c1db, #fff, #97adcb);
+    --surface: linear-gradient(115deg, #334153, #4d6075 62%, #5d718a 83%, #46566a);
+}
+#gallery .career[data-rank="4"], #career-info li[data-rank="4"] {
+    --accent: #ffea87;
+    --rim: linear-gradient(120deg, #ffc343, #fff293, #ffa420);
+    --surface: linear-gradient(115deg, #503407, #795100 62%, #91620b 83%, #704500);
+}
+#gallery .career[data-rank="5"], #career-info li[data-rank="5"] {
+    --accent: #e8faff;
+    --rim: linear-gradient(110deg, #78ffbe, #64dfff, #b38aff, #ff8fcc, #ffdc65);
+    --surface: linear-gradient(110deg, #085950, #185890 28%, #593a9c 55%, #a13678 80%, #a45722);
+}
+#gallery .career:not([data-rank="0"]) {
+    border: 2px solid transparent;
+    padding: 9px 65px 9px 11px;
+    background: var(--surface) padding-box, var(--rim) border-box;
+}
+#gallery .career strong { color: var(--accent); }
+#gallery .career span { color: #fff; }
 #gallery .career small {
     position: absolute;
-    right: 12px;
-    bottom: 10px;
-    color: white;
+    right: 10px;
+    bottom: 9px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    color: #0a1826;
+    background: var(--accent);
     font-variant-numeric: tabular-nums;
 }
-#gallery .career[data-rank="2"], #career-info li[data-rank="2"] { --rim: linear-gradient(120deg, #ffbc84, #b4673a, #ffb887); }
-#gallery .career[data-rank="3"], #career-info li[data-rank="3"] { --rim: linear-gradient(120deg, #a6c1db, #fff, #97adcb); }
-#gallery .career[data-rank="4"], #career-info li[data-rank="4"] { --rim: linear-gradient(120deg, #ffc343, #fff293, #ffa420); }
-#gallery .career[data-rank="5"], #career-info li[data-rank="5"] { --rim: linear-gradient(110deg, #78ffbe, #64dfff, #b38aff, #ff8fcc, #ffdc65); }
-#gallery .career:not([data-rank="0"]):not([data-rank="1"]) {
-    border: 2px solid transparent;
-    padding: 9px 57px 9px 11px;
-    background: linear-gradient(#142942, #142942) padding-box, var(--rim) border-box;
-}
+#gallery .career[data-rank="0"] small { background: #0e2036; color: var(--accent); }
+#gallery .career[data-rank="5"] small { background: var(--rim); }
 
 /* 通算の一覧は1枠のまま、詳しい目標だけを別の画面に表示する。 */
 #gallery .career button {
@@ -890,7 +919,7 @@ main:has(#quick:not([hidden])) h1 {
     position: absolute;
     right: 12px;
     top: 3px;
-    color: #b6d5ef;
+    color: var(--accent);
     font-size: 20px;
 }
 #gallery .career button:hover { background: #97d5ff10; }
@@ -918,9 +947,9 @@ main:has(#quick:not([hidden])) h1 {
     border-radius: 7px;
     font-size: 13px;
     padding: 10px;
-    background: var(--rim, linear-gradient(#708ba8, #708ba8)) left / 4px 100% no-repeat, #ffffff0b;
+    background: var(--rim) left / 4px 100% no-repeat, var(--surface);
 }
-#career-info li[aria-current] { color: #ffdb81; box-shadow: inset 0 0 0 1px #ffdb8199; }
+#career-info li[aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
 @media (max-height: 440px) {
     #career-info { padding: 9px 14px; }
     #career-info li { padding: 4px 10px; }
