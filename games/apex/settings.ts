@@ -79,6 +79,11 @@ export function toggleAutoAccel() {
     saveControl('apexAutoAccel', keyboardAutoAccel);
 }
 
+// CPレースの長さは保存したまま、タイムアタックでは必ずロング（番号1）を使う。
+export function courseScale(choice: Settings = settings) {
+    return choice.mode === 1 ? 1 : choice.scale;
+}
+
 export function solo() {
     return settings.mode === 1;
 }
@@ -86,7 +91,7 @@ export function solo() {
 // コースや相手が違う記録を比べないように、設定の組み合わせごとに記録を分ける。
 export function bestKey() {
     // ひとりで走るときは、CPなどの使わない設定を変えても同じ記録を表示する。
-    if (solo()) return ['apexTrial', settings.course, settings.scale, settings.width].join('.');
+    if (solo()) return ['apexTrial', settings.course, courseScale(), settings.width].join('.');
     return (
         'apexBest.seasons.' +
         fields

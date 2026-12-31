@@ -1,6 +1,6 @@
 // 完走したときに記録を足し、初めて条件を満たした実績を返す。入口は recordFinish。
 import { climate, seasons, hours } from './climate';
-import { options, settings, solo, opponents as opponentCounts } from './settings';
+import { courseScale, options, settings, solo, opponents as opponentCounts } from './settings';
 import type { Kart } from './race';
 
 export const oniGoal = 100;
@@ -14,6 +14,39 @@ try {
 } catch {
     // 保存データが読めないときも、この画面で新しく記録を始められる。
 }
+
+// コース選択の順に、ロング3周で目指す秒数を易しい順に並べる。
+const longTargets = [
+    [129, 115, 102, 95],
+    [183, 165, 146, 136],
+    [176, 164, 152, 142],
+    [133, 120, 108, 101],
+    [183, 168, 154, 144],
+    [244, 223, 203, 190],
+];
+
+// 末尾の1はロングの番号。以前のロングの自己記録もそのまま使う。
+function trialKey(course: number) {
+    return 'time' + course + '-1';
+}
+
+// 旧ルールの達成数をコース別に引き継ぐ。標準や耐久のタイム自体はロングと比べない。
+const oldTargets = [[95, 75], [135, 108], [130, 112], [98, 80], [135, 114], [180, 150]];
+oldTargets.forEach(([easy, hard], i) => {
+    const key = 'legacyMedals' + i;
+    if (stats[key]) return;
+    const standard = stats['time' + i];
+    const endurance = stats['time' + i + '-2'];
+    let count = 0;
+    if (standard <= easy) count++;
+    if (standard <= hard) count++;
+    if (endurance <= Math.ceil(hard * 1.65)) count++;
+    if (!count) return;
+
+    // 以前のロング実績も含めた個数を固定し、次回の読み込みで重複して増えないようにする。
+    if (stats[trialKey(i)] <= Math.ceil(easy * 1.35)) count++;
+    stats[key] = count;
+});
 
 // 確認後に実績だけを削除する。自己ベストや操作設定は別の名前で保存しているので残る。
 export function deleteAchievements() {
@@ -81,18 +114,22 @@ export function achievements() {
         add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
     }
 
-    // 標準の長さで3周した合計秒数。コースの長さと曲がり方に合わせて2段階の目標を置く。
+    // 道幅を問わず、ロング3周の最速記録で4段階のメダルを判定する。
     group = 'タイム';
     add('trial', '自分との勝負', 'タイムアタックを完走');
     add('improved', '昨日の自分を越えて', 'タイムアタックで過去の自己ベストを更新');
-    const targets = [[95, 75], [135, 108], [130, 112], [98, 80], [135, 114], [180, 150]];
+    const medals = ['ブロンズ', 'シルバー', 'ゴールド', 'プラチナ'];
     options.course.forEach((name, i) => {
-        const best = stats['time' + i];
-        for (const seconds of targets[i]) {
-            const progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
-            const detail = '標準・タイムアタックで3周 ' + seconds + ' 秒以内';
-            list.push({ title: name, detail, group, done: best > 0 && best <= seconds, progress });
-        }
+        const best = stats[trialKey(i)];
+        longTargets[i].forEach((seconds, tier) => {
+            const title = name + '・' + medals[tier];
+            const detail = 'タイムアタックでロング3周 ' + seconds + ' 秒以内';
+            const earned = best > 0 && best <= seconds;
+            const inherited = stats['legacyMedals' + i] > tier;
+            let progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
+            if (inherited && !earned) progress = '旧条件で達成';
+            list.push({ title, detail, group, done: earned || inherited, progress });
+        });
     });
 
     // ぶつかった数は1レースの最多記録。別のレースでの接触は足さない。
@@ -160,28 +197,11 @@ export function achievements() {
         add('oni' + i, name + '・鬼退治', '鬼に勝利');
     });
 
-    // ロングは標準の入門目標、耐久は上級目標をもとに距離の倍率をかける。
-    group = '長距離タイム';
-    options.course.forEach((name, i) => {
-        for (const scale of [1, 2]) {
-            const seconds = Math.ceil(targets[i][scale - 1] * (scale === 1 ? 1.35 : 1.65));
-            const best = stats[trialKey(i, scale)];
-            const progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
-            const detail = 'タイムアタックで3周 ' + seconds + ' 秒以内';
-            const title = name + (scale === 1 ? '・ロング' : '・耐久');
-            list.push({ title, detail, group, done: best > 0 && best <= seconds, progress });
-        }
-    });
     return list;
 }
 
 export function oniUnlocked(count = achievements().filter((a) => a.done).length) {
     return count >= oniGoal;
-}
-
-// 既存の標準コースの記録は同じ名前で読み、長さが違う記録は分ける。
-function trialKey(course: number, scale: number) {
-    return scale === 0 ? 'time' + course : 'time' + course + '-' + scale;
 }
 
 function keepMax(key: string, value: number) {
@@ -198,7 +218,7 @@ function countKinds(prefix: string, size: number) {
 }
 
 function recordTrip(k: Kart) {
-    const { course, scale } = settings;
+    const { course } = settings;
     const season = climate.season.value;
     const hour = climate.hour.value;
     stats['season' + season] = 1;
@@ -207,7 +227,7 @@ function recordTrip(k: Kart) {
     stats.seasons = countKinds('season', seasons.length);
     stats.scenes = countKinds('scene', seasons.length * hours.length);
 
-    if (scale === 2) stats['end' + course] = 1;
+    if (courseScale() === 2) stats['end' + course] = 1;
     if (!k.wallHits && k.driftBoosts >= 5) stats['slide' + course] = 1;
 }
 
@@ -309,7 +329,7 @@ function recordChallenges(k: Kart, rank: number, clean: boolean) {
 // 通過時刻の差が各周のタイム。画面と同じ100分の1秒単位で比べる。
 function recordTrial(finish: number, previousBest: number, splits: number[]) {
     stats.trial = 1;
-    const key = trialKey(settings.course, settings.scale);
+    const key = trialKey(settings.course);
     const hundredths = Math.round(finish * 100);
     stats[key] = Math.min(stats[key] ?? Infinity, hundredths / 100);
     if (previousBest && finish < previousBest) {
@@ -348,7 +368,8 @@ function recordRace(k: Kart, rank: number) {
 // ゴール前後を比べると、同時にいくつ達成しても新しい実績だけを知らせられる。
 export function recordFinish(k: Kart, rank: number, meters: number, previousBest: number, splits: number[] = []) {
     const before = achievements();
-    const { course, scale, width } = settings;
+    const { course, width } = settings;
+    const scale = courseScale();
     stats.runs = (stats.runs ?? 0) + 1;
     Object.assign(stats, runningStats(k, meters));
     stats['course' + course] = 1;

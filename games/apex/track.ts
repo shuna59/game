@@ -1,6 +1,6 @@
 // 道の形と加速パネルの位置を定める。走行の計算と画面の描画で同じ道を使う。
 
-import { solo, settings, widths, type Settings } from './settings';
+import { courseScale, solo, settings, widths, type Settings } from './settings';
 import { CatmullRomCurve3, Vector3, MathUtils } from 'three';
 
 // コースごとの通過点。どれも原点から画面の奥（Zの負方向）へスタートする。
@@ -73,7 +73,7 @@ const routes = [
 
 // 通過点を同じ倍率で広げると、曲がる順番を変えずに一周を長くできる。
 export function makePath(choice: Settings) {
-    const scale = [1, 1.35, 1.65][choice.scale];
+    const scale = [1, 1.35, 1.65][courseScale(choice)];
     const points = routes[choice.course].map(([x, z]) => new Vector3(x * scale, 0, z * scale));
     const curve = new CatmullRomCurve3(points, true);
     curve.arcLengthDivisions = 5000;
@@ -116,7 +116,7 @@ const originalPads = [
 ];
 
 // 距離は元のコースと同じ割合にする。横方向は広い道ほど左右に離す。
-const originalLength = makePath({ ...settings, course: 0, scale: 0 }).getLength();
+const originalLength = makePath({ ...settings, mode: 0, course: 0, scale: 0 }).getLength();
 function placePads() {
     // タイムアタックでは路面の加速に頼らず、ドリフトで加速する。
     if (solo()) return [];

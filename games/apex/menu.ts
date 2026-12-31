@@ -1,5 +1,5 @@
 // レースの準備をモード、コース、対戦条件の順に進める。入口は setupMenu。
-import { solo, options, settings, touch, usesAutoAccel, toggleTouch, toggleAutoAccel, type Setting } from './settings';
+import { courseScale, solo, options, settings, touch, usesAutoAccel, toggleTouch, toggleAutoAccel, type Setting } from './settings';
 import { oniUnlocked } from './achievements';
 import { refreshTrophies, setupDeletion } from './trophies';
 import { makePath } from './track';
@@ -128,8 +128,14 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
         showStep();
     }
 
+    const scaleSelect = document.querySelector<HTMLSelectElement>('#quick select[name="scale"]')!;
+
     // 長さを変えたら、各コースの地図の下に新しい距離を表示する。
     function highlight() {
+        // モードを戻せば、CPレースで最後に選んだ長さを再び選べる。
+        scaleSelect.disabled = solo();
+        scaleSelect.selectedIndex = courseScale();
+        scaleSelect.options[1].text = solo() ? 'ロング固定' : options.scale[1];
         modes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === settings.mode)));
         levels.forEach((button, i) => button.setAttribute('aria-pressed', String(i === settings.level)));
         courses.forEach((button, course) => {
@@ -138,7 +144,7 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
             button.querySelector('small')!.textContent = Math.round(meters).toLocaleString('ja-JP') + ' m';
         });
         document.querySelector('#mode-note')!.textContent = solo()
-            ? '単独走行で3周の最速タイムを狙おう。アイテムと障害物はありません。'
+            ? 'ロング固定で3周の最速タイムを狙おう。CP・アイテム・障害物なし。道幅は選べます。'
             : 'CPと3周のレース。コースを選んだあとに、相手の強さやアイテムを決められます。';
     }
 

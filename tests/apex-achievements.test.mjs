@@ -11,7 +11,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const load = (name) => vite.ssrLoadModule('/games/apex/' + name + '.ts');
-const { settings, options } = await load('settings');
+const { settings, options, bestKey, courseScale } = await load('settings');
 const { recordFinish, achievements, oniUnlocked, oniGoal, deleteAchievements } = await load('achievements');
 const kart = { wallHits: 0, oilSpins: 0, crashes: 0, barriers: 0, finish: 75, dash: false, driftBoosts: 0, panelBoosts: 0, turbos: 0, shields: 0, blocks: 0, hazards: 0 };
 const done = (name) => achievements().some((a) => a.title === name && a.done);
@@ -19,10 +19,10 @@ const done = (name) => achievements().some((a) => a.title === name && a.done);
 test('モードと出現条件を守り、同じ実績を二度解除しない', () => {
     assert.deepEqual(options.level, ['弱い', '普通', '強い', 'ゲキムズ', '鬼']);
     Object.assign(settings, { mode: 1, level: 3 });
-    recordFinish(kart, 1, 2700, 0);
+    recordFinish({ ...kart, finish: 115 }, 1, 3660, 0);
     assert.equal(achievements().filter((a) => a.group === 'タイム' && a.done).length, 3);
     assert.equal(done('ゲキムズを制覇'), false);
-    assert.equal(recordFinish(kart, 1, 2700, 75).length, 0);
+    assert.equal(recordFinish({ ...kart, finish: 115 }, 1, 3660, 115).length, 0);
 
     Object.assign(settings, { mode: 0, scale: 1, items: 0, obstacles: 0 });
     recordFinish(kart, 1, 3600, 0);
@@ -65,11 +65,17 @@ test('珍プレーは1レースごとに判定し、シールドで防いだ分�
     assert.ok(done('波乱の逆転劇') && done('回っても先頭') && done('七転び八起き'));
 });
 
-test('ロングと耐久のタイムは分け、3周の通過時刻からラップ差を出す', () => {
+test('ロングのタイム目標は境界を含み、3周の通過時刻からラップ差を出す', async () => {
+    const { recordFinish, achievements } = await vite.ssrLoadModule('/games/apex/achievements.ts?medals');
+    const done = (name) => achievements().some((a) => a.title === name && a.done);
     Object.assign(settings, { mode: 1, course: 0, scale: 1 });
     recordFinish({ ...kart, finish: 125 }, 1, 3600, 130, [42, 83.7, 125]);
     assert.ok(done('大幅短縮') && done('メトロノーム') && done('尻上がり'));
-    assert.ok(done('サンセット・コーブ・ロング') && !done('サンセット・コーブ・耐久'));
+    assert.ok(done('サンセット・コーブ・ブロンズ') && !done('サンセット・コーブ・シルバー'));
+    recordFinish({ ...kart, finish: 95.01 }, 1, 3600, 125);
+    assert.ok(done('サンセット・コーブ・ゴールド') && !done('サンセット・コーブ・プラチナ'));
+    recordFinish({ ...kart, finish: 95 }, 1, 3600, 95.01);
+    assert.ok(done('サンセット・コーブ・プラチナ'));
 });
 
 test('壁をこすり続けても1回。離れて当たり直したら2回、次のレースは0回', async () => {
@@ -167,4 +173,47 @@ test('走行中は新しい達成だけを知らせ、完走後は同じ条件�
     car.s = 1000;
     assert.equal(next(car), true);
     assert.equal(next(car), false);
+});
+
+test('全6コースでタイムアタックはロング固定、CPは選択した長さに戻る', async () => {
+    const { makePath } = await load('track');
+    for (const course of options.course.keys()) {
+        const base = makePath({ ...settings, course, mode: 0, scale: 0 }).getLength();
+        for (const scale of [0, 1, 2]) {
+            Object.assign(settings, { mode: 1, course, scale, width: 2 });
+            assert.equal(courseScale(), 1);
+            assert.equal(bestKey(), 'apexTrial.' + course + '.1.2');
+            assert.ok(Math.abs(makePath(settings).getLength() / base - 1.35) < 0.0001);
+            settings.mode = 0;
+            assert.equal(courseScale(), scale);
+            assert.ok(Math.abs(makePath(settings).getLength() / base - [1, 1.35, 1.65][scale]) < 0.0001);
+        }
+    }
+});
+
+test('旧条件の解除数を引き継ぎ、標準の自己記録をロングに混ぜない', async () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const data = { time0: 70, 'time0-1': 125, 'time0-2': 120, time1: 100 };
+    const storage = {
+        getItem: () => JSON.stringify(data),
+        setItem: (_, text) => Object.assign(data, JSON.parse(text)),
+    };
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+    try {
+        const old = await vite.ssrLoadModule('/games/apex/achievements.ts?legacy');
+        const medals = old.achievements().filter((a) => a.group === 'タイム' && a.done);
+        assert.equal(medals.length, 6);
+        assert.ok(medals.some((a) => a.progress === '最速 125.00 秒'));
+        assert.ok(medals.every((a) => !a.progress.includes('70.00')));
+        Object.assign(settings, { mode: 1, course: 1, scale: 2 });
+        old.recordFinish({ ...kart, finish: 180 }, 1, 5500, 0);
+        const next = await vite.ssrLoadModule('/games/apex/achievements.ts?reload');
+        assert.equal(next.achievements().filter((a) => a.title.startsWith('スカイ・ストレート・') && a.group === 'タイム' && a.done).length, 2);
+        assert.equal(data['time1-1'], 180);
+        assert.equal(data.endurance, undefined);
+        assert.equal(data.long, 1);
+    } finally {
+        if (before) Object.defineProperty(globalThis, 'localStorage', before);
+        else delete globalThis.localStorage;
+    }
 });
