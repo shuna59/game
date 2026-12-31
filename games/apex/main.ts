@@ -126,15 +126,18 @@ function panel(open: boolean) {
     ui('#trophies').hidden = !open;
     // 一時停止中に鬼をロックすると走行中の難易度まで変わるので、削除はレースの前後に行う。
     ui('#delete-awards').hidden = state === 'paused';
+    ui('#retry').hidden = state !== 'paused';
     ui('#awards').hidden = true;
 }
 
 // 再開なら途中から走る。新しいレースなら車とタイマーを戻し、3秒の合図を始める。
-function begin() {
+function begin(restart = false) {
     enableSound(muted);
-    if (state === 'paused') {
-        state = 'run';
+    if (state === 'paused' && !restart) {
+        // スタート前に止めたときは、残りのカウントから再開する。
+        state = remaining > 0 ? 'count' : 'run';
     } else {
+        keys.clear();
         reset();
         checkAwards = watchAchievements();
         clearMarks();
@@ -159,9 +162,10 @@ start.onclick = () => {
     begin();
 };
 
-// 走行中だけ一時停止できる。再開したときに曲がり続けないよう、押していたキーを忘れる。
+// カウント中や走行中に止めたら、再開後までキー操作が残らないようにする。
 function stop() {
-    if (state !== 'run') return;
+    if (state !== 'run' && state !== 'count') return;
+    dashReady = false;
     state = 'paused';
     dirty = true;
     panel(true);
@@ -174,6 +178,9 @@ function stop() {
     ui('#setup').textContent = '設定を変えてやり直す';
 }
 pause.onclick = stop;
+
+// 一時停止中のやり直しは、選んだ設定を保ったままスタート位置に戻す。
+ui('#retry').onclick = () => begin(true);
 
 // 先にゴールした車の数から順位を出す。自己ベストはタイムが短いほどよい。
 function finish() {
@@ -207,7 +214,7 @@ function finish() {
         info.textContent = 'FINISH　' + fmt(elapsed);
     }
     ui('#start span').textContent = 'もう一度';
-    ui('#setup').textContent = '設定を変更';
+    ui('#setup').textContent = 'ホームへ';
 }
 
 // 「2」で押し始めたときだけ発進の準備をする。キーの自動連打で早押しが成功するのを防ぐ。
@@ -236,13 +243,25 @@ const codes: Record<string, string> = {
 addEventListener('keydown', (e) => {
     // 設定を選んでいる間は矢印や決定キーをブラウザの通常の操作に使う。
     if (document.querySelector('dialog[open]')) return;
-    if (e.target instanceof HTMLSelectElement) return;
-    if (!hud.hidden && e.code === 'Space') e.preventDefault();
-    else if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
-    if (e.code === 'Escape' && !e.repeat) {
+    if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // メニュー以外では Esc で同じ設定のままカウントからやり直す。
+    if (e.key === 'Escape' && state !== 'menu') {
+        e.preventDefault();
+        if (e.repeat) return;
+        begin(true);
+        return;
+    }
+    if (e.key === 'Enter' && (state === 'count' || state === 'run' || state === 'paused')) {
+        e.preventDefault();
+        if (e.repeat) return;
         if (state === 'paused') begin();
         else stop();
+        return;
     }
+    if (!hud.hidden && e.code === 'Space') e.preventDefault();
+    else if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
     if (e.code === 'Enter' && !e.repeat && !ui('main').hidden) {
         start.click();
         return;

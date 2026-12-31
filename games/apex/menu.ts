@@ -170,7 +170,7 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
         document.querySelector('#start span')!.textContent = page + 1 === total ? startLabel : '次へ';
     }
 
-    // レース中断後やゴール後の「設定を変更」は、最初の画面から選び直す。
+    // 中断画面やゴール後の「ホームへ」からは、最初のモード選択に戻る。
     back.onclick = () => {
         if (document.querySelector<HTMLElement>('#quick')!.hidden) {
             page = 0;

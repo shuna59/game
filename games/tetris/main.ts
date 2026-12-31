@@ -1765,8 +1765,7 @@ document.addEventListener('keydown', event => {
     if (settingsModal.open || event.target instanceof HTMLAnchorElement ||
         event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
         event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.target instanceof Node && virtualPad.contains(event.target) &&
-        (event.code === 'Space' || event.code === 'Enter')) return;
+    if (event.target instanceof Node && virtualPad.contains(event.target) && event.code === 'Space') return;
 
     if (event.code === 'KeyH' || event.key === '?') {
         if (event.repeat) return;
@@ -1786,7 +1785,14 @@ document.addEventListener('keydown', event => {
         return;
     }
 
-    if (event.code === 'KeyP' || event.code === 'Escape') {
+    // 説明や設定を閉じる Esc と区別し、プレイ中や結果画面では同じモードでやり直す。
+    if (isStarted && event.key === 'Escape') {
+        event.preventDefault();
+        if (!event.repeat) restartGame();
+        return;
+    }
+    if (isStarted && !isGameOver && event.key === 'Enter') {
+        event.preventDefault();
         if (!event.repeat) togglePause();
         return;
     }
@@ -1804,10 +1810,12 @@ document.addEventListener('keyup', event => releaseControl(`key:${event.code}`))
 window.addEventListener('blur', clearHeldControls);
 document.addEventListener('visibilitychange', syncGameLoop);
 
-getElement('restart-btn').addEventListener('click', () => {
+// Esc と結果画面のボタンで、同じように盤面と得点をリセットする。
+function restartGame() {
     SFX.gameStart();
     resetGame();
-});
+}
+getElement('restart-btn').addEventListener('click', restartGame);
 
 for (const mode of ALL_MODES) {
     document.querySelector(`[data-mode="${mode}"]`)?.addEventListener('click', () => startGame(mode));

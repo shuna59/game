@@ -223,12 +223,25 @@ get('play').onclick = () => {
 
 // ショートカットや日本語の変換中のキーは、ゲームの入力に数えない。
 document.addEventListener('keydown', (e) => {
-    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-    if (playing && e.key === 'Escape') {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+
+    // 一時停止中も先に判定し、Esc でダイアログだけが閉じるのを防ぐ。
+    if (e.key === 'Escape' && (playing || (!dialog.open && !get('result').hidden))) {
         e.preventDefault();
-        pause();
+        if (e.repeat) return;
+        playing = false;
+        dialog.close();
+        start();
         return;
     }
+    if (playing && e.key === 'Enter') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (dialog.open) dialog.close();
+        else pause();
+        return;
+    }
+    if (dialog.open) return;
 
     // 開始前のスペースはスタートに使う。押しっぱなしで届く2回目以降の入力は無視する。
     if (!playing && e.code === 'Space') {
