@@ -866,12 +866,64 @@ main:has(#quick:not([hidden])) h1 {
     color: white;
     font-variant-numeric: tabular-nums;
 }
-#gallery .career[data-rank="2"] { --rim: linear-gradient(120deg, #ffbc84, #b4673a, #ffb887); }
-#gallery .career[data-rank="3"] { --rim: linear-gradient(120deg, #a6c1db, #fff, #97adcb); }
-#gallery .career[data-rank="4"] { --rim: linear-gradient(120deg, #ffc343, #fff293, #ffa420); }
-#gallery .career[data-rank="5"] { --rim: linear-gradient(110deg, #78ffbe, #64dfff, #b38aff, #ff8fcc, #ffdc65); }
+#gallery .career[data-rank="2"], #career-info li[data-rank="2"] { --rim: linear-gradient(120deg, #ffbc84, #b4673a, #ffb887); }
+#gallery .career[data-rank="3"], #career-info li[data-rank="3"] { --rim: linear-gradient(120deg, #a6c1db, #fff, #97adcb); }
+#gallery .career[data-rank="4"], #career-info li[data-rank="4"] { --rim: linear-gradient(120deg, #ffc343, #fff293, #ffa420); }
+#gallery .career[data-rank="5"], #career-info li[data-rank="5"] { --rim: linear-gradient(110deg, #78ffbe, #64dfff, #b38aff, #ff8fcc, #ffdc65); }
 #gallery .career:not([data-rank="0"]):not([data-rank="1"]) {
     border: 2px solid transparent;
     padding: 9px 57px 9px 11px;
     background: linear-gradient(#142942, #142942) padding-box, var(--rim) border-box;
+}
+
+/* 通算の一覧は1枠のまま、詳しい目標だけを別の画面に表示する。 */
+#gallery .career button {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    touch-action: pan-y;
+}
+#gallery .career button::after {
+    content: '›';
+    position: absolute;
+    right: 12px;
+    top: 3px;
+    color: #b6d5ef;
+    font-size: 20px;
+}
+#gallery .career button:hover { background: #97d5ff10; }
+#gallery .career button:focus-visible { outline: 2px solid #85edff; outline-offset: -3px; }
+#career-info {
+    width: min(92vw, 395px);
+    max-height: 92dvh;
+    padding: 17px;
+    border: 1px solid #6b9cbe;
+    border-radius: 16px;
+    background: linear-gradient(150deg, #173753, #081526);
+    color: white;
+    font-variant-numeric: tabular-nums;
+}
+#career-info, #career-info * { touch-action: pan-y; }
+#career-info::backdrop { background: #020916c9; }
+#career-info div, #career-info li { display: flex; align-items: center; justify-content: space-between; }
+#career-info h2 { margin: 0; font-size: 19px; }
+#career-info button { width: 39px; padding: 8px; margin: 0; border-radius: 9px; background: #294560; }
+#career-info p { margin: 10px 0 4px; color: #c0d7eb; font-size: 13px; }
+#career-info strong { display: block; font-size: 17px; color: #ffdb81; letter-spacing: normal; margin: 0; }
+#career-info progress { width: 100%; height: 10px; accent-color: #ffb747; }
+#career-info ol { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; }
+#career-info li {
+    border-radius: 7px;
+    font-size: 13px;
+    padding: 10px;
+    background: var(--rim, linear-gradient(#708ba8, #708ba8)) left / 4px 100% no-repeat, #ffffff0b;
+}
+#career-info li[aria-current] { color: #ffdb81; box-shadow: inset 0 0 0 1px #ffdb8199; }
+@media (max-height: 440px) {
+    #career-info { padding: 9px 14px; }
+    #career-info li { padding: 4px 10px; }
+    #career-info ol { margin-top: 4px; gap: 3px; }
+    #career-info p { margin: 2px 0; }
 }

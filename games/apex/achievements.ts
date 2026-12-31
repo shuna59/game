@@ -45,14 +45,14 @@ export function deleteAchievements() {
 
 // 通算だけは同じ名前のまま、普通・銅・銀・金・プラチナの順に5段階進む。
 const careers = [
-    { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 100000, 300000, 1000000] },
-    { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 50, 150, 300] },
-    { key: 'runs', title: '最初のチェッカー', label: '完走', unit: '回', goals: [1, 5, 10, 50, 100] },
-    { key: 'wins', title: '勝利の方程式', label: 'CPレース', unit: '勝', goals: [1, 5, 10, 25, 50] },
-    { key: 'dash', title: 'ロケット発進', label: 'スタートダッシュ', unit: '回', goals: [1, 3, 5, 8, 10] },
-    { key: 'pads', title: '青い矢印', label: '加速パネル', unit: '回', goals: [1, 5, 10, 20, 30] },
-    { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 5, 8, 10] },
-    { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 5, 8, 10] },
+    { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 500000, 3000000, 10000000] },
+    { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 300, 900, 3000] },
+    { key: 'runs', title: '最初のチェッカー', label: '完走', unit: '回', goals: [1, 5, 50, 300, 1000] },
+    { key: 'wins', title: '勝利の方程式', label: 'CPレース', unit: '勝', goals: [1, 5, 25, 150, 500] },
+    { key: 'dash', title: 'ロケット発進', label: 'スタートダッシュ', unit: '回', goals: [1, 3, 10, 30, 100] },
+    { key: 'pads', title: '青い矢印', label: '加速パネル', unit: '回', goals: [1, 5, 20, 90, 300] },
+    { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 10, 30, 100] },
+    { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 10, 30, 100] },
 ];
 
 // 距離はメートルで判定し、表示だけkmに直す。切り捨てて目標の直前で達成に見えないようにする。
@@ -70,7 +70,18 @@ export function careerCards() {
         const next = goals[rank];
         const detail = next ? label + ' ' + current + ' / ' + careerNumber(next, unit) + ' ' + unit
                             : label + ' ' + current + ' ' + unit;
-        return { key, title: rank ? title : '通算' + label, rank, detail, total: goals.length };
+        // 残り距離はメートル単位で切り上げ、あと少しのときに「残り0」と表示しない。
+        const remaining = next ? Math.ceil(next - value) : 0;
+        let left = remaining.toLocaleString('ja-JP') + unit;
+        if (unit === 'km') {
+            left = remaining < 1000 ? remaining + ' m' : (remaining / 1000).toLocaleString('ja-JP') + ' km';
+        }
+        const targets = goals.map((goal) => careerNumber(goal, unit) + ' ' + unit);
+        return {
+            key, title: rank ? title : '通算' + label, rank, detail, total: goals.length,
+            current: label + '　' + current + ' ' + unit, targets, left,
+            fraction: next ? value / next : 1,
+        };
     });
 }
 

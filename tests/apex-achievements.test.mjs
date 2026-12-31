@@ -262,12 +262,17 @@ test('通算8枚にまとめても150個の実績と各段階の解除数を保�
     assert.ok(finish(9).some((a) => a.key === 'drifts'));
     assert.equal(drift().rank, 2);
     assert.equal(drift().title, '横滑り名人');
-    finish(40);
+    finish(290);
     assert.equal(drift().rank, 3);
-    finish(100);
+    assert.equal(drift().left, '600回');
+    finish(600);
     assert.equal(drift().rank, 4);
-    finish(150);
+    assert.equal(drift().left, '2,100回');
+    finish(2099);
+    assert.equal(drift().left, '1回');
+    finish(1);
     assert.equal(drift().rank, 5);
+    assert.equal(drift().fraction, 1);
     assert.equal(drift().title, '横滑り名人');
     assert.equal(awards.achievements().filter((a) => a.key === 'drifts' && a.done).length, 5);
 });
@@ -275,9 +280,23 @@ test('通算8枚にまとめても150個の実績と各段階の解除数を保�
 test('通算の複数の段階を同時に達成しても、同じカードの進捗を更新する', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?severalGoals');
     Object.assign(settings, { mode: 1, course: 0 });
-    const earned = awards.recordFinish({ ...kart, driftBoosts: 51 }, 1, 3660, 0);
+    const earned = awards.recordFinish({ ...kart, driftBoosts: 301 }, 1, 3660, 0);
     assert.equal(earned.filter((a) => a.key === 'drifts').length, 3);
     const driftCards = awards.careerCards().filter((card) => card.key === 'drifts');
     assert.equal(driftCards.length, 1);
     assert.equal(driftCards[0].rank, 3);
+});
+
+test('虹の目標は全8項目で以前の10倍になり、距離の直前でも残り0にならない', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?rainbow');
+    // 金までに旧目標の3倍、そこからさらに7倍で虹に届く。
+    const gold = awards.careerCards().map((card) => card.targets[3]);
+    assert.deepEqual(gold, ['3,000 km', '900 回', '300 回', '150 勝', '30 回', '90 回', '30 個', '30 回']);
+    const goals = awards.careerCards().map((card) => card.targets.at(-1));
+    assert.deepEqual(goals, ['10,000 km', '3,000 回', '1,000 回', '500 勝', '100 回', '300 回', '100 個', '100 回']);
+    Object.assign(settings, { mode: 1, course: 0 });
+    awards.recordFinish(kart, 1, 9999.9, 0);
+    assert.equal(awards.careerCards()[0].left, '1 m');
+    awards.recordFinish(kart, 1, 3000.1, 0);
+    assert.equal(awards.careerCards()[0].left, '37 km');
 });

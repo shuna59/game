@@ -10,9 +10,40 @@ const confirmation = document.querySelector<HTMLDialogElement>('#confirm-delete'
 const error = confirmation.querySelector<HTMLElement>('[role="alert"]')!;
 let recent: ReturnType<typeof achievements> = [];
 
+const info = document.querySelector<HTMLDialogElement>('#career-info')!;
+const ranks = ['普通', '銅', '銀', '金', '虹（プラチナ）'];
+info.querySelector('button')!.onclick = () => info.close();
+
+// 通算の枠を押したときだけ、次の目標までの残りと5段階の条件を開く。
+function showProgress(card: ReturnType<typeof careerCards>[number]) {
+    const { title, current, rank, targets, left, fraction } = card;
+    info.querySelector('h2')!.textContent = title;
+    info.querySelector('p')!.textContent = current;
+    info.querySelector('strong')!.textContent = rank === targets.length
+        ? '虹ランク達成！　全段階クリア'
+        : ranks[rank] + 'まであと ' + left;
+    info.querySelector('progress')!.value = fraction;
+
+    // 済んだ目標にチェックを付け、次に狙う行を強調する。
+    const list = info.querySelector('ol')!;
+    list.replaceChildren();
+    targets.forEach((target, i) => {
+        const row = document.createElement('li');
+        row.dataset.rank = String(i + 1);
+        const amount = document.createElement('span');
+        amount.textContent = target;
+        row.append((i < rank ? '✓　' : '　　') + ranks[i], amount);
+        if (i === rank) row.setAttribute('aria-current', 'step');
+        list.append(row);
+    });
+    info.showModal();
+    info.scrollTop = 0;
+}
+
 // 通算だけは複数の目標を1枠にまとめる。右下の数字は達成した段階の数。
 function showCareerCards(group: string) {
-    for (const { key, title, rank, detail, total } of careerCards()) {
+    for (const item of careerCards()) {
+        const { key, title, rank, detail, total } = item;
         if (group === '今回の解除' && !recent.some((a) => a.key === key)) continue;
         if (group === '解除済み' && !rank) continue;
         if (group === '未解除' && rank === total) continue;
@@ -28,7 +59,12 @@ function showCareerCards(group: string) {
         // 色を見分けにくいときも、数字で段階が分かるようにする。
         const stage = document.createElement('small');
         stage.textContent = rank + ' / ' + total;
-        card.append(heading, description, stage);
+        // 枠全体を押せるようにし、キーボードの決定キーでも同じ詳細を開く。
+        const button = document.createElement('button');
+        button.setAttribute('aria-label', title + 'の進捗を見る');
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.onclick = () => showProgress(item);
+        card.append(heading, description, stage, button);
         cards.append(card);
     }
 }
@@ -57,7 +93,7 @@ function showCards() {
     }
     if (!cards.children.length) cards.textContent = group === '未解除' ? '全実績を解除しました！' : 'まずは3周完走しよう！';
     note.textContent = cards.querySelector('.career')
-        ? '通算は右下に達成した段階を表示。2段階目から枠が銅・銀・金・虹に変わります。'
+        ? '通算の枠を押すと、次の目標までの残りと全5段階の条件を確認できます。'
         : 'CPレース・タイムアタックの完走時に、このブラウザに記録します。';
     cards.scrollTop = 0;
 }
