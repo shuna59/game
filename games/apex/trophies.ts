@@ -1,5 +1,6 @@
 // タイトルとゴール画面の実績ボタンから、達成条件と現在の記録を表示する。
-import { achievements, careerCards, deleteAchievements, oniGoal, oniUnlocked } from './achievements';
+import { challengeCards, lifetimeCards, type RankCard } from './awardCards';
+import { achievements, deleteAchievements, oniGoal, oniUnlocked } from './achievements';
 
 const gallery = document.querySelector<HTMLDialogElement>('#gallery')!;
 const open = document.querySelector<HTMLButtonElement>('#trophies')!;
@@ -11,28 +12,25 @@ const error = confirmation.querySelector<HTMLElement>('[role="alert"]')!;
 let recent: ReturnType<typeof achievements> = [];
 
 const info = document.querySelector<HTMLDialogElement>('#career-info')!;
-const ranks = ['普通', '銅', '銀', '金', '虹（プラチナ）'];
 info.querySelector('button')!.onclick = () => info.close();
 
-// 通算の枠を押したときだけ、次の目標までの残りと5段階の条件を開く。
-function showProgress(card: ReturnType<typeof careerCards>[number]) {
-    const { title, current, rank, targets, left, fraction } = card;
+// 段階のある枠を押すと、現在の記録と各段階の条件を開く。
+function showProgress(card: RankCard) {
+    const { title, current, rank, steps, next, fraction } = card;
     info.querySelector('h2')!.textContent = title;
     info.querySelector('p')!.textContent = current;
-    info.querySelector('strong')!.textContent = rank === targets.length
-        ? '虹ランク達成！　全段階クリア'
-        : ranks[rank] + 'まであと ' + left;
+    info.querySelector('strong')!.textContent = next;
     info.querySelector('progress')!.value = fraction;
 
     // 済んだ目標にチェックを付け、次に狙う行を強調する。
     const list = info.querySelector('ol')!;
     list.replaceChildren();
-    targets.forEach((target, i) => {
+    steps.forEach(({ color, name, target }, i) => {
         const row = document.createElement('li');
-        row.dataset.rank = String(i + 1);
+        row.dataset.rank = String(color);
         const amount = document.createElement('span');
         amount.textContent = target;
-        row.append((i < rank ? '✓　' : '　　') + ranks[i], amount);
+        row.append((i < rank ? '✓　' : '　　') + name, amount);
         if (i === rank) row.setAttribute('aria-current', 'step');
         list.append(row);
     });
@@ -40,46 +38,39 @@ function showProgress(card: ReturnType<typeof careerCards>[number]) {
     info.scrollTop = 0;
 }
 
-// 通算だけは複数の目標を1枠にまとめる。右下の数字は達成した段階の数。
-function showCareerCards(group: string) {
-    for (const item of careerCards()) {
-        const { key, title, rank, detail, total } = item;
-        if (group === '今回の解除' && !recent.some((a) => a.key === key)) continue;
-        if (group === '解除済み' && !rank) continue;
-        if (group === '未解除' && rank === total) continue;
+// 枠全体を達成した色に変え、右下には済んだ段階の数を表示する。
+function showRankCard(item: RankCard) {
+    const { title, rank, detail, steps } = item;
+    const card = document.createElement('li');
+    card.className = 'career';
+    card.dataset.rank = String(steps[rank - 1]?.color ?? 0);
+    const heading = document.createElement('strong');
+    heading.textContent = (rank ? '★ ' : '☆ ') + title;
+    const description = document.createElement('span');
+    description.textContent = detail;
 
-        const card = document.createElement('li');
-        card.className = 'career';
-        card.dataset.rank = String(rank);
-        const heading = document.createElement('strong');
-        heading.textContent = (rank ? '★ ' : '☆ ') + title;
-        const description = document.createElement('span');
-        description.textContent = detail;
-
-        // 色を見分けにくいときも、数字で段階が分かるようにする。
-        const stage = document.createElement('small');
-        stage.textContent = rank + ' / ' + total;
-        // 枠全体を押せるようにし、キーボードの決定キーでも同じ詳細を開く。
-        const button = document.createElement('button');
-        button.setAttribute('aria-label', title + 'の進捗を見る');
-        button.setAttribute('aria-haspopup', 'dialog');
-        button.onclick = () => showProgress(item);
-        card.append(heading, description, stage, button);
-        cards.append(card);
-    }
+    // 色を見分けにくいときも、数字で段階が分かるようにする。
+    const stage = document.createElement('small');
+    stage.textContent = rank + ' / ' + steps.length;
+    // 枠全体を押せるようにし、キーボードの決定キーでも同じ詳細を開く。
+    const button = document.createElement('button');
+    button.setAttribute('aria-label', title + 'の進捗を見る');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.onclick = () => showProgress(item);
+    card.append(heading, description, stage, button);
+    cards.append(card);
 }
 
 // 選んだ種類の実績を並べる。新しく解除したものはゴール後にまとめて確認できる。
 function showCards() {
     const group = filter.value;
     cards.replaceChildren();
-    if (['すべて', '通算', '今回の解除', '未解除', '解除済み'].includes(group)) showCareerCards(group);
-    for (const a of group === '今回の解除' ? recent : achievements()) {
-        if (a.group === '通算') continue;
-        if (group === '未解除' && a.done) continue;
-        if (group === '解除済み' && !a.done) continue;
-        if (!['すべて', '未解除', '解除済み', '今回の解除', a.group].includes(group)) continue;
-
+    for (const item of lifetimeCards(group, recent)) showRankCard(item);
+    for (const a of challengeCards(group, recent)) {
+        if ('steps' in a) {
+            showRankCard(a);
+            continue;
+        }
         const card = document.createElement('li');
         card.classList.toggle('earned', a.done);
         const title = document.createElement('strong');
@@ -93,7 +84,7 @@ function showCards() {
     }
     if (!cards.children.length) cards.textContent = group === '未解除' ? '全実績を解除しました！' : 'まずは3周完走しよう！';
     note.textContent = cards.querySelector('.career')
-        ? '通算の枠を押すと、次の目標までの残りと全5段階の条件を確認できます。'
+        ? '段階のある枠を押すと、現在の記録と次の目標を確認できます。'
         : 'CPレース・タイムアタックの完走時に、このブラウザに記録します。';
     cards.scrollTop = 0;
 }

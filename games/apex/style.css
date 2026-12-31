@@ -873,7 +873,7 @@ main:has(#quick:not([hidden])) h1 {
 }
 #confirm-delete #accept-delete { background: #b72d34; }
 
-/* 通算の枠と背景を同じランクの色にする。文字の下は暗く、右側に金属の光を残す。 */
+/* 段階のある実績の枠と背景を同じランクの色にする。文字の下は暗く、右側に金属の光を残す。 */
 #gallery li.career {
     position: relative;
     padding: 10px 66px 10px 12px;
@@ -926,7 +926,7 @@ main:has(#quick:not([hidden])) h1 {
 #gallery .career[data-rank="0"] small { background: #0e2036; color: var(--accent); }
 #gallery .career[data-rank="5"] small { background: var(--rim); }
 
-/* 通算の一覧は1枠のまま、詳しい目標だけを別の画面に表示する。 */
+/* 一覧は1枠のまま、詳しい目標だけを別の画面に表示する。 */
 #gallery .career button {
     position: absolute;
     inset: 0;
@@ -970,6 +970,9 @@ main:has(#quick:not([hidden])) h1 {
     padding: 10px;
     background: var(--rim) left / 4px 100% no-repeat, var(--surface);
 }
+/* 長い条件が折り返しても、左のランク名は1行に保つ。 */
+#career-info li { display: grid; grid-template-columns: max-content 1fr; gap: 10px; }
+#career-info li span { text-align: right; }
 #career-info li[aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
 @media (max-height: 440px) {
     #career-info { padding: 9px 14px; }

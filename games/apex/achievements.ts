@@ -43,10 +43,11 @@ export function deleteAchievements() {
     return true;
 }
 
-// 通算だけは同じ名前のまま、普通・銅・銀・金・プラチナの順に5段階進む。
+// 通算は同じ名前のまま、普通・銅・銀・金・プラチナの順に5段階進む。
 const careers = [
     { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 500000, 3000000, 10000000] },
     { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 300, 900, 3000] },
+    { key: 'careerHits', title: '衝撃のベテラン', label: '障害物衝突（シールド除外）', unit: '回', goals: [10, 50, 300, 1000, 3000] },
     { key: 'runs', title: '最初のチェッカー', label: '完走', unit: '回', goals: [1, 5, 50, 300, 1000] },
     { key: 'wins', title: '勝利の方程式', label: 'CPレース', unit: '勝', goals: [1, 5, 25, 150, 500] },
     { key: 'dash', title: 'ロケット発進', label: 'スタートダッシュ', unit: '回', goals: [1, 3, 10, 30, 100] },
@@ -91,12 +92,12 @@ export function careerCards() {
 
 // 解除数、効果音、鬼の解放判定には通算の各段階を1個ずつ数える。
 export function achievements() {
-    const list: { title: string; detail: string; group: string; done: boolean; progress: string; key?: string; goal?: number }[] = [];
+    const list: { title: string; detail: string; group: string; done: boolean; progress: string; key: string; goal?: number; value?: number }[] = [];
     let group = '通算';
     function add(key: string, title: string, detail: string, goal = 1, count = stats[key] ?? 0) {
         const value = Math.floor(count);
         const progress = goal === 1 ? '' : Math.min(goal, value).toLocaleString('ja-JP') + ' / ' + goal.toLocaleString('ja-JP');
-        list.push({ key, goal, title, detail, group, done: value >= goal, progress });
+        list.push({ key, goal, value, title, detail, group, done: value >= goal, progress });
     }
 
     for (const { key, title, label, unit, goals } of careers) {
@@ -121,7 +122,9 @@ export function achievements() {
     add('final', '鬼に金棒', '障害物「すべて」で鬼11台に勝利');
 
     group = '技術';
-    add('combo', '火花の祭典', '1レースでドリフト加速を10回成功', 10);
+    for (const goal of [5, 10]) {
+        add('combo', '火花の祭典', `1レースでドリフト加速を${goal}回成功`, goal);
+    }
     add('boostSet', '加速のフルコース', '1レースでダッシュ・ドリフト加速・パネル・ターボをすべて使う');
 
     group = 'コース';
@@ -130,7 +133,7 @@ export function achievements() {
         add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
     }
 
-    // タイム目標はコースごとに独立した2枠。道幅を問わずロング3周の最速記録で判定する。
+    // 各コースのタイム目標は1枚にまとめ、解除は2段階で数える。道幅を問わずロング3周の最速記録で判定する。
     group = 'タイム';
     options.course.forEach((name, i) => {
         const best = stats[trialKey(i)];
@@ -142,7 +145,7 @@ export function achievements() {
             const inherited = seconds !== master && stats['legacyMedals' + i] > 0;
             let progress = best ? '最速 ' + best.toFixed(2) + ' 秒' : '';
             if (inherited && !earned) progress = '旧条件で達成';
-            list.push({ title, detail, group, done: earned || inherited, progress });
+            list.push({ key: trialKey(i), value: best, title, detail, group, done: earned || inherited, progress });
         }
     });
 
@@ -151,14 +154,20 @@ export function achievements() {
     add('walls', '壁とハイタッチ', '1レースで壁に5回当たる', 5);
     add('hits', '障害物スタンプラリー', '1レースで障害物に5回当たる（シールド除外）', 5);
     add('spins', '氷上のダンサー', '1レースでオイルを踏んで3回スピン', 3);
-    add('cars', 'またお会いしましたね', '1レースで対向車に3回衝突', 3);
-    add('bars', '開かずの踏切', '1レースでバリケードに5回当たる', 5);
+    for (const goal of [1, 3, 5]) {
+        add('cars', 'またお会いしましたね', `1レースで対向車に${goal}回衝突`, goal);
+    }
+    for (const goal of [2, 5, 7]) {
+        add('bars', '開かずの踏切', `1レースでバリケードに${goal}回当たる`, goal);
+    }
     add('sampler', '全部入りでお願いします', '1レースで壁・スピン・対向車・バリケードをすべて体験');
     add('sevens', 'ラッキーセブン？', '壁にちょうど7回当たって7位で完走');
-    add('collector', '買い物かごが満杯', '1レースでターボとシールドを合計15個取る', 15);
-    add('walls', '板金屋の常連', '1レースで壁に20回当たる', 20);
-    add('hits', '当たり年', '1レースで障害物に12回当たる（シールド除外）', 12);
-    add('spins', '回転寿司', '1レースでオイルを踏んで7回スピン', 7);
+    for (const goal of [5, 10, 15]) {
+        add('collector', '買い物かごが満杯', `1レースでターボとシールドを合計${goal}個取る`, goal);
+    }
+    add('walls', '板金屋の常連', '1レースで壁に10回当たる', 10);
+    add('hits', '当たり年', '1レースで障害物に8回当たる（シールド除外）', 8);
+    add('spins', '回転寿司', '1レースでオイルを踏んで5回スピン', 5);
     add('late', '出オチ', 'スタートダッシュを決めてCPレースで最下位');
     add('oneEach', 'お試しセット', 'スピン・対向車衝突・バリケード接触を各1回ちょうどで完走');
     add('mirror', '仲良く半分こ', '壁と障害物に同じ回数ずつ当たって完走（各3回以上、シールド除外）');
@@ -185,9 +194,15 @@ export function achievements() {
     }
     add('cleanEnd', '長い道のり', '耐久・障害物ありで障害物に触れず完走');
     add('combo', '火花の大花火', '1レースでドリフト加速を20回成功', 20);
-    add('padRun', '青信号', '1レースで加速パネルを9回踏む', 9);
-    add('turboRun', '金色の道', '1レースでターボを8個取る', 8);
-    add('blockRun', '二重の守り', '1レースで障害物をシールドで2回防ぐ', 2);
+    for (const goal of [5, 9]) {
+        add('padRun', '青信号', `1レースで加速パネルを${goal}回踏む`, goal);
+    }
+    for (const goal of [4, 8]) {
+        add('turboRun', '金色の道', `1レースでターボを${goal}個取る`, goal);
+    }
+    for (const goal of [2, 3]) {
+        add('blockRun', '二重の守り', `1レースで障害物をシールドで${goal}回防ぐ`, goal);
+    }
     add('both', '攻守交代', '1レースでターボを取り、シールドで障害物を防ぐ');
     add('driftWin', '横向きの王者', '壁に触れずドリフト加速を10回以上決めて優勝');
 
@@ -274,7 +289,10 @@ function runningStats(k: Kart, meters: number) {
     if (solo()) return values;
 
     // シールドで防いだ接触は、実際に減速した障害物の回数から除く。
-    best('hits', k.hazards - k.blocks);
+    const hits = k.hazards - k.blocks;
+    // 今回の衝突数は完走時だけ通算に加える。途中の通知でも同じ式を使う。
+    values.careerHits = (stats.careerHits ?? 0) + hits;
+    best('hits', hits);
     best('spins', k.oilSpins);
     best('cars', k.crashes);
     best('bars', k.barriers);

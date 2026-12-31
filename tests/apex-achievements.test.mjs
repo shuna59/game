@@ -45,7 +45,7 @@ test('鬼は実績100個で解放し、一度に100個を超えても選べる',
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {
-    assert.equal(achievements().length, 190);
+    assert.equal(achievements().length, 205);
     Object.assign(settings, { mode: 0, course: 0, opponents: 1, level: 1, obstacles: 3 });
     const bumps = { ...kart, wallHits: 4, hazards: 5, blocks: 1, shields: 1, barriers: 4 };
     for (let i = 0; i < 2; i++) recordFinish(bumps, 7, 3600, 0);
@@ -222,9 +222,9 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
     const targets = [89, 125, 136, 93, 128, 183];
     const all = awards.achievements();
-    assert.equal(all.length, 190);
+    assert.equal(all.length, 205);
     assert.equal(all.filter((a) => a.group === 'タイム').length, 12);
-    assert.equal(all.filter((a) => a.group === '珍プレー').length, 16);
+    assert.equal(all.filter((a) => a.group === '珍プレー').length, 22);
     assert.equal(all.filter((a) => a.group === '難関').length, 12);
 
     for (const [course, seconds] of targets.entries()) {
@@ -242,12 +242,12 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     }
 });
 
-test('通算12枚にまとめても190個の実績と各段階の解除数を保つ', async () => {
+test('通算13枚にまとめても205個の実績と各段階の解除数を保つ', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
     const cards = () => awards.careerCards();
-    assert.equal(cards().length, 12);
-    assert.equal(awards.achievements().length, 190);
-    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 60);
+    assert.equal(cards().length, 13);
+    assert.equal(awards.achievements().length, 205);
+    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 65);
     assert.ok(cards().every((card) => card.rank === 0));
     Object.assign(settings, { mode: 1, course: 0 });
     const drift = () => cards().find((card) => card.key === 'drifts');
@@ -290,9 +290,9 @@ test('通算の複数の段階を同時に達成しても、同じカードの�
 test('虹の目標は従来の8項目で以前の10倍になり、距離の直前でも残り0にならない', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?rainbow');
     // 金までに旧目標の3倍、そこからさらに7倍で虹に届く。
-    const gold = awards.careerCards().slice(0, 8).map((card) => card.targets[3]);
+    const gold = awards.careerCards().filter(card => card.key !== "careerHits").slice(0, 8).map((card) => card.targets[3]);
     assert.deepEqual(gold, ['3,000 km', '900 回', '300 回', '150 勝', '30 回', '90 回', '30 個', '30 回']);
-    const goals = awards.careerCards().slice(0, 8).map((card) => card.targets.at(-1));
+    const goals = awards.careerCards().filter(card => card.key !== "careerHits").slice(0, 8).map((card) => card.targets.at(-1));
     assert.deepEqual(goals, ['10,000 km', '3,000 回', '1,000 回', '500 勝', '100 回', '300 回', '100 個', '100 回']);
     Object.assign(settings, { mode: 1, course: 0 });
     awards.recordFinish(kart, 1, 9999.9, 0);
@@ -304,7 +304,7 @@ test('虹の目標は従来の8項目で以前の10倍になり、距離の直�
 test('回避の通算は出現設定、接触、普通以上の優勝をそれぞれ判定する', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?avoidance');
     const finish = (rank, changes = {}) => awards.recordFinish({ ...kart, ...changes }, rank, 3600, 0);
-    const ranks = () => awards.careerCards().slice(8).map(card => card.rank);
+    const ranks = () => awards.careerCards().slice(9).map(card => card.rank);
     const done = key => awards.achievements().some(a => a.key === key && a.done);
     Object.assign(settings, { mode: 1, course: 2, level: 1, items: 3, obstacles: 3 });
     finish(1);
@@ -358,4 +358,49 @@ test('復活した珍プレーと難関は1レースの順位や接触数で決�
     Object.assign(settings, { level: 4, opponents: 2 });
     finish(1, {});
     assert.ok(done('oniBare'));
+});
+
+test('対向車は1レースの最多記録、通算の衝突はシールドと壁を除いて完走後だけ加算', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?totalHits');
+    const total = () => awards.careerCards()[2];
+    const cars = () => awards.achievements().filter(a => a.key === 'cars' && a.done).length;
+    Object.assign(settings, { mode: 0, items: 3, obstacles: 3 });
+    const drive = crashes => awards.recordFinish({
+        ...kart, crashes, hazards: crashes + 1, blocks: 1, wallHits: 10, shields: 1,
+    }, 4, 3600, 0);
+    drive(1);
+    drive(2);
+    assert.equal(cars(), 1);
+    drive(3);
+    assert.equal(cars(), 2);
+    assert.equal(total().left, '4回');
+    assert.equal(total().rank, 0);
+    drive(5);
+    assert.equal(cars(), 3);
+    assert.equal(total().rank, 1);
+    assert.equal(total().left, '39回');
+    assert.deepEqual(total().targets, ['10 回', '50 回', '300 回', '1,000 回', '3,000 回']);
+    settings.mode = 1;
+    drive(5);
+    assert.equal(total().left, '39回');
+});
+
+test('各コースのタイムは1枚で銀から金に更新し、今回の解除にも重複表示しない', async () => {
+    const { challengeCards } = await load('awardCards');
+    const times = () => challengeCards('タイム', []);
+    Object.assign(settings, { mode: 1, course: 5 });
+    assert.equal(times().length, 6);
+    recordFinish({ ...kart, finish: 223 }, 1, 3600, 0);
+    const silver = times()[5];
+    assert.equal(silver.rank, 1);
+    assert.equal(silver.steps[0].color, 3);
+    assert.match(silver.title, /の挑戦者$/);
+    assert.match(silver.detail, /183 秒/);
+    const recent = recordFinish({ ...kart, finish: 183 }, 1, 3600, 223);
+    const gold = times()[5];
+    assert.equal(gold.rank, 2);
+    assert.equal(gold.steps[1].color, 4);
+    assert.match(gold.title, /の達人$/);
+    assert.equal(challengeCards('今回の解除', recent).filter(c => c.title === gold.title).length, 1);
+    assert.ok(!challengeCards('未解除', []).some(c => c.title === gold.title));
 });
