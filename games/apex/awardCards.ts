@@ -35,6 +35,7 @@ export function lifetimeCards(group: string, recent: Award[]): RankCard[] {
 const firstStep: Record<string, string> = {
     narrow: 'cleanWall', samplerWin: 'sampler', pure: 'noItems', improved: 'trial',
     allWins: 'allCourses', oniBare: 'noItems',
+    perfect: 'clean', oniClean: 'clean', final: 'fullGrid', oniMarathon: 'survivor',
 };
 // 完走はタイムカードの最初の段階にする。CP優勝は別の条件なので独立した枠に残す。
 for (const i of options.course.keys()) firstStep[trialKey(i)] = 'course' + i;
@@ -74,25 +75,79 @@ function rankedCard(levels: Award[]): RankCard {
     return { title, rank, steps, next, current, fraction, detail: showRecord ? current + '　' + detail : detail };
 }
 
+// 銀の完走はタイム称号と共有し、表示だけに使って解除数には重ねて足さない。
+function championCard(finish: Award, wins: Award[]): RankCard {
+    const [gold, platinum] = wins;
+    const count = gold.value ?? 0;
+    const goal = platinum.goal!;
+    const rank = Number(finish.done) + Number(gold.done) + Number(platinum.done);
+    const steps = [finish, gold, platinum].map((award, i) => ({
+        color: i + 3, name: medals[i + 2], target: award.detail,
+    }));
+    const current = 'このコースで通算 ' + count + ' 勝';
+    const next = platinum.done ? 'プラチナ達成！' : gold.done
+        ? 'プラチナまであと ' + (goal - count) + ' 勝'
+        : finish.done ? '金まであと1勝' : '銀まであと1回完走';
+    return {
+        title: gold.title, rank, steps, current, next,
+        detail: current + '　' + next, fraction: Math.min(1, count / goal),
+    };
+}
+
+// 順番を問わずに集められる実績は、解除した種類の数で色を決める。
+const collections = new Map<string, string>();
+function collect(title: string, keys: string[]) {
+    for (const key of keys) collections.set(key, title);
+}
+collect('CPの強さ別に優勝', options.level.map((_, i) => 'level' + i));
+collect('季節別に優勝', ['seasonWin0', 'seasonWin1', 'seasonWin2', 'seasonWin3']);
+collect('時間帯別に優勝', ['hourWin0', 'hourWin1', 'hourWin2', 'hourWin3']);
+collect('障害物別に無接触完走', ['avoid1', 'avoid2', 'avoid4']);
+options.course.forEach((name, i) => {
+    collect(name + 'の攻略', ['end', 'slide', 'thin', 'oni', 'dodge'].map(key => key + i));
+});
+
+// 解除済みを先に並べると、冬から始めてもチェックが正しく付く。
+function collectionCard(title: string, levels: Award[], recent: Award[]): RankCard {
+    const done = levels.filter(a => a.done);
+    const missing = levels.filter(a => !a.done);
+    const steps = [...done, ...missing].map((a, i) => ({
+        color: 6 - levels.length + i,
+        name: a.title.split('・').at(-1)!,
+        target: a.detail,
+    }));
+    const current = done.length + ' / ' + levels.length + ' 種類達成';
+    const next = missing.length ? '残り' + missing.length + '種類（順番は自由）' : '全種類クリア！';
+    const earned = done.filter(a => recent.some(r => r.key === a.key));
+    const detail = earned.length ? '今回：' + earned.map(a => a.title).join('、')
+        : missing.length ? '未達成：' + missing.map(a => a.title.split('・').at(-1)).join('、') : next;
+    return { title, current, detail, rank: done.length, next, fraction: done.length / levels.length, steps };
+}
+
 // 絞り込みはまとめた後に行う。一度に複数の称号を取ったときも、コースごとに1枚だけ表示する。
 export function challengeCards(group: string, recent: Award[]): (RankCard | Award)[] {
     const groups = new Map<string, Award[]>();
     for (const award of achievements()) {
         if (award.group === '通算') continue;
-        const key = firstStep[award.key] ?? award.key;
+        const key = collections.get(award.key) ?? firstStep[award.key] ?? award.key;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(award);
     }
     const cards: (RankCard | Award)[] = [];
-    for (const levels of groups.values()) {
+    for (const [key, levels] of groups) {
+        // win0 と course0 のように、同じ番号のコースだけを組み合わせる。
+        const finish = /^win[0-9]+$/.test(key) ? groups.get('course' + key.slice(3))?.[0] : undefined;
         if (group === '今回の解除') {
             if (!levels.some(a => recent.some(r => r.key === a.key && r.goal === a.goal))) continue;
         } else if (group === '未解除') {
             if (levels.every(a => a.done)) continue;
         } else if (group === '解除済み') {
-            if (!levels.some(a => a.done)) continue;
+            if (!finish?.done && !levels.some(a => a.done)) continue;
         } else if (group !== 'すべて' && !levels.some(a => a.group === group)) continue;
-        cards.push(levels.length === 1 ? levels[0] : rankedCard(levels));
+        if (finish) cards.push(championCard(finish, levels));
+        else if (collections.has(levels[0].key)) {
+            cards.push(collectionCard(key, levels, group === '今回の解除' ? recent : []));
+        } else cards.push(levels.length === 1 ? levels[0] : rankedCard(levels));
     }
     return cards;
 }

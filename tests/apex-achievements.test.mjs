@@ -45,7 +45,7 @@ test('鬼は実績100個で解放し、一度に100個を超えても選べる',
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {
-    assert.equal(achievements().length, 217);
+    assert.equal(achievements().length, 223);
     Object.assign(settings, { mode: 0, course: 0, opponents: 1, level: 1, obstacles: 3 });
     const bumps = { ...kart, wallHits: 4, hazards: 5, blocks: 1, shields: 1, barriers: 4 };
     for (let i = 0; i < 2; i++) recordFinish(bumps, 7, 3600, 0);
@@ -222,7 +222,7 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
     const targets = [94, 130, 141, 98, 133, 188];
     const all = awards.achievements();
-    assert.equal(all.length, 217);
+    assert.equal(all.length, 223);
     assert.equal(all.filter((a) => a.group === 'タイム').length, 24);
     assert.equal(all.filter((a) => a.group === '珍プレー').length, 22);
     assert.equal(all.filter((a) => a.group === '難関').length, 12);
@@ -242,11 +242,11 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     }
 });
 
-test('通算13枚にまとめても217個の実績と各段階の解除数を保つ', async () => {
+test('通算13枚にまとめても223個の実績と各段階の解除数を保つ', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
     const cards = () => awards.careerCards();
     assert.equal(cards().length, 13);
-    assert.equal(awards.achievements().length, 217);
+    assert.equal(awards.achievements().length, 223);
     assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 65);
     assert.ok(cards().every((card) => card.rank === 0));
     Object.assign(settings, { mode: 1, course: 0 });
@@ -462,4 +462,56 @@ test('無接触とアイテム未取得の完走・優勝は各50回でプラチ
         }
     }
     assert.deepEqual(cards().map(card => card.rank), [5, 5, 5, 5]);
+});
+
+test('王者はコース別のCP優勝だけを数え、5勝目に一度だけプラチナになる', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?champion');
+    const finish = (course, rank, mode = 0) => {
+        Object.assign(settings, { course, mode, level: 1 });
+        return awards.recordFinish(kart, rank, 3600, 0);
+    };
+    for (const i of options.course.keys()) {
+        const wins = () => awards.achievements().filter(a => a.key === 'win' + i);
+        finish(i, 1, 1);
+        assert.equal(wins()[0].value, 0);
+        finish(i, 1);
+        assert.deepEqual(wins().map(a => a.done), [true, false]);
+        finish(i, 2);
+        for (let n = 0; n < 3; n++) finish(i, 1);
+        assert.equal(wins()[1].progress, '4 / 5');
+        const platinum = a => a.key === 'win' + i && a.goal === 5;
+        assert.ok(finish(i, 1).some(platinum));
+        assert.ok(!finish(i, 1).some(platinum));
+    }
+});
+
+test('王者カードは完走で銀、初優勝で金、5勝で虹。季節やCPの強さは順不同で集められる', async () => {
+    const { challengeCards } = await load('awardCards');
+    const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { removeItem() {} } });
+    try {
+        deleteAchievements();
+        const { climate } = await load('climate');
+        const champion = () => challengeCards('コース', []).find(c => c.title === options.course[0] + 'の王者');
+        Object.assign(settings, { mode: 0, course: 0, level: 2 });
+        climate.season.value = 3;
+        recordFinish(kart, 2, 3600, 0);
+        assert.equal(champion().rank, 1);
+        assert.deepEqual(champion().steps.map(s => s.color), [3, 4, 5]);
+        recordFinish(kart, 1, 3600, 0);
+        assert.equal(champion().rank, 2);
+        assert.match(champion().next, /あと 4 勝/);
+        const season = () => challengeCards('四季', []).find(c => c.title === '季節別に優勝');
+        assert.equal(season().rank, 1);
+        assert.match(season().steps[0].target, /冬/);
+        assert.match(challengeCards('対戦', []).find(c => c.title === 'CPの強さ別に優勝').steps[0].target, /強い/);
+        climate.season.value = 0;
+        for (let i = 0; i < 4; i++) recordFinish(kart, 1, 3600, 0);
+        assert.equal(season().rank, 2);
+        assert.equal(champion().rank, 3);
+        assert.equal(champion().fraction, 1);
+    } finally {
+        if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+        else delete globalThis.localStorage;
+    }
 });

@@ -130,9 +130,10 @@ export function achievements() {
     group = 'コース';
     for (const [i, name] of options.course.entries()) {
         // 古いセーブにタイムだけ残っているときも、完走の段階を飛ばさない。
-        const finished = stats['course' + i] || stats[trialKey(i)] || stats['legacyMedals' + i];
+        const finished = stats['course' + i] || stats['win' + i] || stats[trialKey(i)] || stats['legacyMedals' + i];
         add('course' + i, name, 'CPレースかタイムアタックで完走', 1, Number(!!finished));
-        add('win' + i, name + 'の王者', 'このコースのCPレースで優勝');
+        add('win' + i, name + 'の王者', 'このコースのCPレースで初優勝');
+        add('win' + i, name + 'の王者', 'このコースのCPレースで通算5勝', 5);
     }
 
     // 完走の次の4段階は、道幅を問わずタイムアタックのロング3周の最速記録で判定する。
@@ -428,7 +429,9 @@ function recordRace(k: Kart, rank: number) {
 
     stats.wins = (stats.wins ?? 0) + 1;
     stats['level' + level] = 1;
-    stats['win' + course] = 1;
+    // 以前は初優勝で1を保存していたので、そのまま1勝目として引き継げる。
+    const winKey = 'win' + course;
+    stats[winKey] = (stats[winKey] ?? 0) + 1;
     if (opponents === 2) stats.fullGrid = 1;
     if (items && !k.turbos && !k.shields) stats.noItems = 1;
     if (clean && obstacles === 3) stats.perfect = 1;
