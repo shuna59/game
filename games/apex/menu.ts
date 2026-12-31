@@ -1,7 +1,7 @@
 // レースの準備をモード、コース、対戦条件の順に進める。入口は setupMenu。
 import { solo, options, settings, touch, usesAutoAccel, toggleTouch, toggleAutoAccel, type Setting } from './settings';
 import { oniUnlocked } from './achievements';
-import { refreshTrophies } from './trophies';
+import { refreshTrophies, setupDeletion } from './trophies';
 import { makePath } from './track';
 import { Vector3 } from 'three';
 
@@ -96,6 +96,10 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
     const levels = makeChoices('level', '#levels', (id) => choose('level', id));
 
     refreshTrophies();
+    setupDeletion(() => {
+        // 鬼を選んだまま削除したら、次のレースは通常の初期設定「普通」に戻す。
+        if (settings.level === 4) choose('level', 1);
+    });
 
     // 各画面の選択欄に保存済みの値を反映する。戻るときは作り直さず、そのまま使う。
     document.querySelectorAll<HTMLSelectElement>('#quick select').forEach((select) => {

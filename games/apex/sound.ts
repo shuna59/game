@@ -64,10 +64,11 @@ export function beep(
     duration = 0.29,
     volume = 0.15,
     type: OscillatorType = 'sine',
+    delay = 0,
 ) {
     if (!sound) return;
     const { ctx, master } = sound;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delay;
     const tone = ctx.createOscillator(),
         level = ctx.createGain();
     tone.type = type;
@@ -79,6 +80,16 @@ export function beep(
     tone.connect(level).connect(master);
     tone.start(now);
     tone.stop(now + duration);
+}
+
+// 走行中は短い金属音。結果画面ではゴールの合図から少し遅らせ、余韻を長くする。
+export function achievementSound(result: boolean) {
+    const delay = result ? 0.22 : 0.04;
+    const duration = result ? 0.85 : 0.34;
+    const pitch = result ? 920 : 1360;
+    beep(pitch, pitch * 1.02, duration, 0.18, 'sine', delay);
+    beep(pitch * 2.03, pitch * 2, duration * 0.6, 0.07, 'sine', delay);
+    if (result) beep(1550, 1950, 0.52, 0.1, 'triangle', delay + 0.14);
 }
 
 // 障害物やアイテムに触れた瞬間だけ鳴らし、何が起きたか耳でも分かるようにする。

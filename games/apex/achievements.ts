@@ -15,14 +15,26 @@ try {
     // 保存データが読めないときも、この画面で新しく記録を始められる。
 }
 
+// 確認後に実績だけを削除する。自己ベストや操作設定は別の名前で保存しているので残る。
+export function deleteAchievements() {
+    try {
+        localStorage.removeItem(saveKey);
+    } catch {
+        // 削除できない場合は画面の記録も残し、もう一度試せるようにする。
+        return false;
+    }
+    for (const key of Object.keys(stats)) delete stats[key];
+    return true;
+}
+
 // 同じ記録を使って「初勝利」「通算10勝」のような段階の違う目標を作る。
 export function achievements() {
-    const list: { title: string; detail: string; group: string; done: boolean; progress: string }[] = [];
+    const list: { title: string; detail: string; group: string; done: boolean; progress: string; key?: string; goal?: number }[] = [];
     let group = '走行';
     function add(key: string, title: string, detail: string, goal = 1, count = stats[key] ?? 0) {
         const value = Math.floor(count);
         const progress = goal === 1 ? '' : Math.min(goal, value).toLocaleString('ja-JP') + ' / ' + goal.toLocaleString('ja-JP');
-        list.push({ title, detail, group, done: value >= goal, progress });
+        list.push({ key, goal, title, detail, group, done: value >= goal, progress });
     }
 
     add('runs', '最初のチェッカー', '初めて3周を完走');
@@ -197,27 +209,77 @@ function recordTrip(k: Kart) {
 
     if (scale === 2) stats['end' + course] = 1;
     if (!k.wallHits && k.driftBoosts >= 5) stats['slide' + course] = 1;
-    keepMax('walls', k.wallHits);
 }
 
-// シールドが防いだ分を引き、実際に減速やスピンが起きた回数で判定する。
+// 走行中に確定できる条件だけを計算する。完走までは保存済みの記録を書き換えない。
+function runningStats(k: Kart, meters: number) {
+    const values: Record<string, number> = {
+        meters: (stats.meters ?? 0) + meters,
+        dash: (stats.dash ?? 0) + Number(k.dash),
+        drifts: (stats.drifts ?? 0) + k.driftBoosts,
+        pads: (stats.pads ?? 0) + k.panelBoosts,
+        turbos: (stats.turbos ?? 0) + k.turbos,
+        blocks: (stats.blocks ?? 0) + k.blocks,
+    };
+
+    // 1レースの最多回数は、過去の記録を超えたときだけ増える。
+    function best(key: string, count: number) {
+        values[key] = Math.max(stats[key] ?? 0, count);
+    }
+    best('walls', k.wallHits);
+    best('combo', k.driftBoosts);
+    if (solo()) return values;
+
+    // シールドで防いだ接触は、実際に減速した障害物の回数から除く。
+    best('hits', k.hazards - k.blocks);
+    best('spins', k.oilSpins);
+    best('cars', k.crashes);
+    best('bars', k.barriers);
+    best('collector', k.turbos + k.shields);
+    best('turboRun', k.turbos);
+    best('padRun', k.panelBoosts);
+    best('blockRun', k.blocks);
+    if (k.wallHits && k.oilSpins && k.crashes && k.barriers) values.sampler = 1;
+    if (k.turbos && k.blocks) values.both = 1;
+    if (k.dash && k.driftBoosts && k.panelBoosts && k.turbos) values.boostSet = 1;
+    return values;
+}
+
+// スタート時に未解除の目標を集める。通知した目標は外し、一時停止から再開しても鳴らさない。
+export function watchAchievements() {
+    let pending = achievements().filter((a) => !a.done && a.key);
+    let lastEvents = -1;
+    let nextDistance = Infinity;
+    return (k: Kart) => {
+        // 操作や接触の回数が変わったときと、次の距離目標に届いたときだけ調べる。
+        const events = Number(k.dash) + k.hitCount + k.wallHits + k.driftBoosts + k.panelBoosts;
+        if (events === lastEvents && k.s < nextDistance) return false;
+        lastEvents = events;
+        const values = runningStats(k, Math.max(0, k.s));
+        const before = pending.length;
+        nextDistance = Infinity;
+        pending = pending.filter(({ key, goal }) => {
+            // 順位など、ゴールまで分からない記録はここでは達成扱いにしない。
+            if (!key || !goal || !(key in values)) return true;
+            if (values[key] >= goal) return false;
+            if (key === 'meters') {
+                const remaining = goal - (stats.meters ?? 0);
+                nextDistance = Math.min(nextDistance, remaining);
+            }
+            return true;
+        });
+        return pending.length < before;
+    };
+}
+
+// 着順や完走が条件の実績は、ゴールの瞬間に判定する。
 function recordChallenges(k: Kart, rank: number, clean: boolean) {
     const { course, level, opponents, width, scale, items, obstacles } = settings;
     const hits = k.hazards - k.blocks;
     const sampler = k.wallHits && k.oilSpins && k.crashes && k.barriers;
-    keepMax('hits', hits);
-    keepMax('spins', k.oilSpins);
-    keepMax('cars', k.crashes);
-    keepMax('bars', k.barriers);
-    if (sampler) stats.sampler = 1;
     if (k.wallHits === 7 && rank === 7) stats.sevens = 1;
     if (k.dash && rank === opponentCounts[opponents] + 1) stats.late = 1;
 
-    keepMax('collector', k.turbos + k.shields);
-    keepMax('turboRun', k.turbos);
-    keepMax('padRun', k.panelBoosts);
-    keepMax('blockRun', k.blocks);
-    if (k.turbos && k.blocks) stats.both = 1;
     if (clean) stats['avoid' + obstacles] = 1;
     if (clean && scale === 2) stats.cleanEnd = 1;
 
@@ -288,20 +350,12 @@ export function recordFinish(k: Kart, rank: number, meters: number, previousBest
     const before = achievements();
     const { course, scale, width } = settings;
     stats.runs = (stats.runs ?? 0) + 1;
-    stats.meters = (stats.meters ?? 0) + meters;
+    Object.assign(stats, runningStats(k, meters));
     stats['course' + course] = 1;
     if (scale === 1) stats.long = 1;
     if (scale === 2) stats.endurance = 1;
     if (!k.wallHits) stats.cleanWall = 1;
     if (!k.wallHits && width === 0) stats.narrow = 1;
-
-    stats.dash = (stats.dash ?? 0) + Number(k.dash);
-    stats.drifts = (stats.drifts ?? 0) + k.driftBoosts;
-    stats.combo = Math.max(stats.combo ?? 0, k.driftBoosts);
-    stats.pads = (stats.pads ?? 0) + k.panelBoosts;
-    stats.turbos = (stats.turbos ?? 0) + k.turbos;
-    stats.blocks = (stats.blocks ?? 0) + k.blocks;
-    if (k.dash && k.driftBoosts && k.panelBoosts && k.turbos) stats.boostSet = 1;
 
     recordTrip(k);
     if (solo()) recordTrial(k.finish, previousBest, splits);

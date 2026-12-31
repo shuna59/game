@@ -93,7 +93,20 @@
             <progress max="1" aria-label="実績の達成率"></progress>
             <div><b></b><select aria-label="実績を絞り込む"></select></div>
             <ul></ul>
-            <small>CPレース・タイムアタックの完走時に、このブラウザに記録します。</small>
+            <div class="gallery-actions">
+                <small role="status"></small>
+                <button id="delete-awards" aria-haspopup="dialog">実績を削除</button>
+            </div>
+        </dialog>
+        <dialog id="confirm-delete" aria-labelledby="delete-title" aria-describedby="delete-detail">
+            <h2 id="delete-title">実績をすべて削除しますか？</h2>
+            <p id="delete-detail">このブラウザの実績と累計走行距離などの進捗がすべて消え、「鬼」も再びロックされます。元には戻せません。</p>
+            <p>自己ベストとゲーム設定は残ります。</p>
+            <p role="alert" hidden>削除できませんでした。ブラウザの保存設定を確認してください。</p>
+            <div>
+                <button id="cancel-delete" autofocus>キャンセル</button>
+                <button id="accept-delete">削除する</button>
+            </div>
         </dialog>
         <script type="module" src="./main.ts"></script>
     </body>

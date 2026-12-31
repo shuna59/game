@@ -12,7 +12,7 @@ const vite = await createServer({
 after(() => vite.close());
 const load = (name) => vite.ssrLoadModule('/games/apex/' + name + '.ts');
 const { settings, options } = await load('settings');
-const { recordFinish, achievements, oniUnlocked, oniGoal } = await load('achievements');
+const { recordFinish, achievements, oniUnlocked, oniGoal, deleteAchievements } = await load('achievements');
 const kart = { wallHits: 0, oilSpins: 0, crashes: 0, barriers: 0, finish: 75, dash: false, driftBoosts: 0, panelBoosts: 0, turbos: 0, shields: 0, blocks: 0, hazards: 0 };
 const done = (name) => achievements().some((a) => a.title === name && a.done);
 
@@ -114,4 +114,57 @@ test('シールドが効いたオイルはスピンに含めず、同じ障害�
     race.step(1 / 120, 3);
     assert.equal(k.oilSpins, 1);
     assert.equal(k.hazards, 2);
+});
+
+test('実績だけを削除し、失敗したときは画面の進捗を残す', () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const data = new Map([['apexTrial.0.0.1', '80'], ['apexTouch', 'on']]);
+    const storage = {
+        setItem: (key, value) => data.set(key, value),
+        removeItem: () => { throw new Error('保存領域が使用できません'); },
+    };
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+    try {
+        recordFinish(kart, 1, 2700, 0);
+        assert.ok(data.has('apexAchievements.v1'));
+        assert.equal(deleteAchievements(), false);
+        assert.ok(done('最初のチェッカー'));
+
+        storage.removeItem = (key) => data.delete(key);
+        assert.equal(deleteAchievements(), true);
+        assert.ok(achievements().every((a) => !a.done));
+        assert.equal(oniUnlocked(), false);
+        assert.deepEqual([...data], [['apexTrial.0.0.1', '80'], ['apexTouch', 'on']]);
+    } finally {
+        if (before) Object.defineProperty(globalThis, 'localStorage', before);
+        else delete globalThis.localStorage;
+    }
+});
+
+test('走行中は新しい達成だけを知らせ、完走後は同じ条件で再通知しない', async () => {
+    const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?notification');
+    Object.assign(settings, { mode: 0, course: 0, level: 1, scale: 0 });
+    const check = awards.watchAchievements();
+    const car = { ...kart, s: 0, hitCount: 0 };
+    assert.equal(check(car), false);
+    car.dash = true;
+    assert.equal(check(car), true);
+    assert.equal(check(car), false);
+    car.wallHits = 4;
+    assert.equal(check(car), false);
+    car.wallHits = 5;
+    car.driftBoosts = 1;
+    assert.equal(check(car), true);
+    assert.equal(check(car), false);
+    assert.ok(awards.achievements().every((a) => !a.done));
+
+    // 前のレースまでの累計が9,000 mなら、次の1,000 mで距離の合図を出す。
+    const earned = awards.recordFinish(car, 4, 9000, 0);
+    assert.ok(earned.some((a) => a.title === '壁とハイタッチ'));
+    const next = awards.watchAchievements();
+    car.s = 999;
+    assert.equal(next(car), false);
+    car.s = 1000;
+    assert.equal(next(car), true);
+    assert.equal(next(car), false);
 });

@@ -2,10 +2,10 @@
 // レースの進行と画面表示を担当する。frame から advanceRace で車を動かし、draw でその結果を映す。
 
 import { centerSteering } from './steering';
-import { beep, enableSound, gateSound, updateSound } from './sound';
+import { achievementSound, beep, enableSound, gateSound, updateSound } from './sound';
 import { crashSparks, addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
-import { recordFinish } from './achievements';
+import { recordFinish, watchAchievements } from './achievements';
 import { refreshTrophies } from './trophies';
 import { setupMenu, mapRoute } from './menu';
 import { solo, settings, options, bestKey, touch, usesAutoAccel } from './settings';
@@ -84,6 +84,7 @@ const fmt = (s: number) =>
     ':' +
     ((Math.round(s * 100) % 6000) / 100).toFixed(2).padStart(5, '0');
 let best = 0;
+let checkAwards: ReturnType<typeof watchAchievements>;
 const splits: number[] = [];
 // 変更後の条件に合う自己ベストだけを表示する。
 function showMenu() {
@@ -94,6 +95,7 @@ function showMenu() {
     showBest();
     title.innerHTML = 'APEX<br><em>RUSH</em>';
     ui('#quick').hidden = false;
+    ui('#delete-awards').hidden = false;
     info.textContent = '';
     ui('#rank').classList.toggle('trial', solo());
     ui('#summary').textContent =
@@ -122,6 +124,8 @@ function panel(open: boolean) {
     hud.hidden = open;
     pause.hidden = open;
     ui('#trophies').hidden = !open;
+    // 一時停止中に鬼をロックすると走行中の難易度まで変わるので、削除はレースの前後に行う。
+    ui('#delete-awards').hidden = state === 'paused';
     ui('#awards').hidden = true;
 }
 
@@ -132,6 +136,7 @@ function begin() {
         state = 'run';
     } else {
         reset();
+        checkAwards = watchAchievements();
         clearMarks();
         // 新しいレースだけ抽選する。再開時は空も木の色も変わらない。
         ui('#weather').textContent = changeWeather();
@@ -181,7 +186,9 @@ function finish() {
     beep(990);
     // 自己ベストを書き換える前に、前回の記録と比べて実績を判定する。
     const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
-    refreshTrophies(recordFinish(player, rank, length * LAP_COUNT, best, splits));
+    const awards = recordFinish(player, rank, length * LAP_COUNT, best, splits);
+    refreshTrophies(awards);
+    if (awards.length && !muted) achievementSound(true);
     const record = !best || elapsed < best;
     if (record) {
         best = elapsed;
@@ -517,6 +524,8 @@ function advanceRace(dt: number) {
             break;
         }
     }
+    // 同じ画面更新で複数達成しても合図は1回。ゴールしたら結果画面の音だけを使う。
+    if (!player.finish && checkAwards(player) && !muted) achievementSound(false);
 }
 
 let prev = performance.now();

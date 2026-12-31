@@ -809,7 +809,7 @@ main:has(#quick:not([hidden])) h1 {
 }
 @media (max-height: 420px) {
     #gallery[open] { gap: 5px; padding: 9px; }
-    #gallery > small { display: none; }
+    #gallery .gallery-actions small { font-size: 10px; }
     #awards { padding: 5px; font-size: 12px; }
 }
 
@@ -819,3 +819,35 @@ main:has(#quick:not([hidden])) h1 {
     main:has(#quick:not([hidden])) h1 br { display: none; }
     #trophies { font-size: 12px; padding: 7px 10px; }
 }
+
+/* 一覧をスクロールしても削除ボタンは右下に残し、確定ボタンだけを赤くする。 */
+#gallery .gallery-actions { margin-top: auto; flex-shrink: 0; }
+#gallery #delete-awards {
+    margin-left: auto;
+    width: auto;
+    flex-shrink: 0;
+    color: #ffb8b1;
+    border-color: #ee867966;
+    background: #381e2c;
+}
+#confirm-delete {
+    width: min(92vw, 410px);
+    padding: 20px;
+    color: white;
+    background: #10243d;
+    border: 1px solid #7292b8;
+    border-radius: 16px;
+}
+#confirm-delete::backdrop { background: #020814c9; }
+#confirm-delete h2 { margin: 0 0 12px; font-size: 19px; }
+#confirm-delete p { margin: 10px 0; font: 500 14px/1.6 system-ui; }
+#confirm-delete [role="alert"] { color: #ffb8b1; }
+#confirm-delete div { display: flex; gap: 10px; margin-top: 16px; }
+#confirm-delete button {
+    flex: 1;
+    padding: 12px 4px;
+    font-size: 14px;
+    border-radius: 9px;
+    background: #294763;
+}
+#confirm-delete #accept-delete { background: #b72d34; }

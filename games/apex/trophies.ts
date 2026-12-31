@@ -1,10 +1,13 @@
 // タイトルとゴール画面の実績ボタンから、達成条件と現在の記録を表示する。
-import { achievements, oniGoal, oniUnlocked } from './achievements';
+import { achievements, deleteAchievements, oniGoal, oniUnlocked } from './achievements';
 
 const gallery = document.querySelector<HTMLDialogElement>('#gallery')!;
 const open = document.querySelector<HTMLButtonElement>('#trophies')!;
 const filter = gallery.querySelector('select')!;
 const cards = gallery.querySelector('ul')!;
+const note = gallery.querySelector<HTMLElement>('[role="status"]')!;
+const confirmation = document.querySelector<HTMLDialogElement>('#confirm-delete')!;
+const error = confirmation.querySelector<HTMLElement>('[role="alert"]')!;
 let recent: ReturnType<typeof achievements> = [];
 
 // 選んだ種類の実績を並べる。新しく解除したものはゴール後にまとめて確認できる。
@@ -54,13 +57,43 @@ export function refreshTrophies(newAwards: typeof recent = []) {
     message.textContent = firstUnlock ? '「鬼」解放！' : '★ ' + (recent[0]?.title ?? '');
     message.append('　実績 +' + recent.length + '  ›');
     message.onclick = () => open.click();
-    open.onclick = () => {
+    // 一覧を開いたまま削除したときも「今回の解除」を消して全件に戻す。
+    function updateFilters() {
         filter.replaceChildren();
         const groups = new Set(all.map((a) => a.group));
         if (recent.length) filter.add(new Option('今回の解除'));
         for (const name of ['すべて', '未解除', '解除済み', ...groups]) filter.add(new Option(name));
+    }
+    if (gallery.open) {
+        updateFilters();
+        showCards();
+    }
+    open.onclick = () => {
+        updateFilters();
+        note.textContent = 'CPレース・タイムアタックの完走時に、このブラウザに記録します。';
         gallery.showModal();
         showCards();
+    };
+}
+
+// 最初のボタンでは確認画面を開くだけ。キャンセルやEscでは記録を変更しない。
+export function setupDeletion(afterDelete: () => void) {
+    document.querySelector<HTMLButtonElement>('#delete-awards')!.onclick = () => {
+        error.hidden = true;
+        confirmation.showModal();
+    };
+    document.querySelector<HTMLButtonElement>('#cancel-delete')!.onclick = () => confirmation.close();
+
+    // 保存データを消せたときだけ、一覧と鬼の解放状態を初期化する。
+    document.querySelector<HTMLButtonElement>('#accept-delete')!.onclick = () => {
+        if (!deleteAchievements()) {
+            error.hidden = false;
+            return;
+        }
+        confirmation.close();
+        afterDelete();
+        refreshTrophies();
+        note.textContent = '実績を削除しました。';
     };
 }
 
