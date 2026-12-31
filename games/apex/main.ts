@@ -323,7 +323,7 @@ function dashboard() {
     updateMeters();
 }
 
-// CPがゴールするたびに金色の輪を広げ、その後も旗と完走台数を残す。
+// スタート地点に常に旗を立て、他の車がゴールしたら完走台数も表示する。
 function drawFinishMarker() {
     let count = 0;
     let lastFinish = 0;
@@ -332,16 +332,16 @@ function drawFinishMarker() {
         count++;
         lastFinish = Math.max(lastFinish, r.finish);
     }
-    if (count === 0) return;
-
-    // スタートとゴールは同じ地点。レース時間を使うと、一時停止中は光も止まる。
+    // 全コースのスタートとゴールは走行距離0 mの地点。タイムアタックでも最初から旗を出す。
     const { x, y } = route.project(track(0).p);
-    const progress = (elapsed - lastFinish) / 0.9;
     map.save();
     map.translate(x, y);
-    map.strokeStyle = '#ffdb56';
-    map.lineWidth = 5;
-    if (progress < 1) {
+
+    // 完走した車が増えた瞬間だけ、ゴール地点から金色の輪を広げる。
+    const progress = (elapsed - lastFinish) / 0.9;
+    if (count > 0 && progress < 1) {
+        map.strokeStyle = '#ffdb56';
+        map.lineWidth = 5;
         map.globalAlpha = 1 - progress;
         map.beginPath();
         map.arc(0, 0, 10 + 34 * progress, 0, Math.PI * 2);
@@ -349,28 +349,37 @@ function drawFinishMarker() {
         map.globalAlpha = 1;
     }
 
-    // 旗の根元がゴール地点。台数はコースの内側に表示する。
+    // 自分の丸印がラインの中央に重なっても、両端とコース内側の旗は見えるようにする。
+    map.fillStyle = '#071421';
+    map.fillRect(-20, -7, 49, 14);
+    map.fillRect(18, -49, 11, 54);
     map.fillStyle = '#ffdb56';
-    map.fillRect(-2, -48, 5, 48);
-    map.beginPath();
-    map.arc(0, 0, 8, 0, Math.PI * 2);
-    map.fill();
+    map.fillRect(-18, -4, 44, 8);
+    map.fillRect(21, -48, 5, 52);
+
+    // 黒い台に白いマスを交互に並べる。縦のポールと横のラインは同じ金色でつなぐ。
     map.fillStyle = '#071421';
     map.beginPath();
-    map.roundRect(0, -52, 88, 38, 7);
+    map.roundRect(18, -53, 49, 38, 5);
     map.fill();
-
-    // 縦と横のマス番号の合計が偶数なら白く塗り、市松模様にする。
     map.fillStyle = 'white';
     for (let row = 0; row < 3; row++) {
         for (let col = 0; col < 4; col++) {
-            if ((row + col) % 2 === 0) map.fillRect(6 + col * 9, -47 + row * 9, 9, 9);
+            if ((row + col) % 2 === 0) map.fillRect(23 + col * 10, -49 + row * 10, 10, 10);
         }
     }
-    map.fillStyle = '#ffdb56';
-    map.font = 'bold 30px system-ui';
-    map.textAlign = 'center';
-    map.fillText(String(count), 65, -23);
+
+    // 台数は旗の下に置き、細いヘアピンの隣の道を隠さないようにする。
+    if (count > 0) {
+        map.fillStyle = '#071421';
+        map.beginPath();
+        map.roundRect(18, 7, 49, 38, 7);
+        map.fill();
+        map.fillStyle = '#ffdb56';
+        map.font = 'bold 28px system-ui';
+        map.textAlign = 'center';
+        map.fillText(String(count), 42, 36);
+    }
     map.restore();
 }
 
