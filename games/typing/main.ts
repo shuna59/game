@@ -2,10 +2,9 @@
 
 import { flare } from './glow';
 import { burst, sound, unlock, silence } from './effects';
-import { createRound, type Round, checkKey, accuracy } from './round';
+import { ROUND_MS, createRound, type Round, checkKey, accuracy } from './round';
 
 // 時間の計算はミリ秒でそろえ、画面と音楽に渡すときに秒へ直す。
-const ROUND_MS = 60_000;
 let round: Round;
 let remaining = ROUND_MS;
 let deadline = 0;
@@ -60,7 +59,10 @@ get('record').textContent = String(best);
 function render() {
     const { score, combo, position, word } = round;
     get('word').textContent = word.label;
-    const target = word.answer;
+    const target = round.answer;
+    // 長いお題は文字を少し小さくして、スマホでも折り返して読めるようにする。
+    prompt.classList.toggle('long', target.length > 15);
+    get('word').classList.toggle('long', word.label.length > 12);
     get('score').textContent = String(score);
     get('combo').textContent = String(combo);
     // 答えを「入力済み」「次の一文字」「その後」に分けて、次のキーだけを目立たせる。
@@ -154,7 +156,7 @@ function type(key: string) {
     if (!playing || dialog.open) return;
 
     // 採点と次のお題の準備は round.ts に任せ、ここでは結果に合った演出を選ぶ。
-    const result = checkKey(round, key);
+    const result = checkKey(round, key, remaining);
     if (!result.correct) {
         showMiss();
     } else {

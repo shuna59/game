@@ -295,10 +295,23 @@ progress::-webkit-progress-value {
     font: bold min(8vw, 55px) monospace;
     margin: 6px 0 22px;
 }
+#word,
+#prompt {
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    line-height: 1.5;
+}
+#word.long {
+    font-size: clamp(16px, 3.6vw, 23px);
+}
+#prompt.long {
+    font-size: clamp(17px, 5vw, 32px);
+}
 #prompt span {
-    color: #15becf;
+    color: #078998;
 }
 u {
+    color: #ba5000;
     text-decoration-color: #ffac00;
     text-underline-offset: 6px;
 }
