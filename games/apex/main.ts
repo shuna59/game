@@ -181,7 +181,7 @@ function finish() {
     beep(990);
     // 自己ベストを書き換える前に、前回の記録と比べて実績を判定する。
     const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
-    refreshTrophies(recordFinish(player, rank, length * LAP_COUNT, best));
+    refreshTrophies(recordFinish(player, rank, length * LAP_COUNT, best, splits));
     const record = !best || elapsed < best;
     if (record) {
         best = elapsed;

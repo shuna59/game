@@ -58,7 +58,11 @@ export const fleet = Array.from({ length: 12 }, (_, id) => ({
     hazards: 0,
     driftBoosts: 0,
     panelBoosts: 0,
-    wallHit: false,
+    wallHits: 0,
+    againstWall: false,
+    oilSpins: 0,
+    crashes: 0,
+    barriers: 0,
     contacts: new Set<number>(),
     notice: '',
     noticeTime: 0,
@@ -250,6 +254,16 @@ function startImpact(k: Kart, kind: 'oil' | 'traffic') {
     }
 }
 
+// 壁にこすり続けても1回。車体が壁から50 cm以上離れたら次の接触を数えられる。
+function countWallContact(k: Kart) {
+    const distance = halfWidth - 1.7 - Math.abs(k.x);
+    if (distance >= 0.5) k.againstWall = false;
+    if (distance <= 0 && !k.againstWall) {
+        k.wallHits++;
+        k.againstWall = true;
+    }
+}
+
 // スタン中も重心は動く。カメラは進行方向を追い、スピンは車体とタイヤ跡だけに加える。
 function moveDuringImpact(k: Kart, dt: number) {
     if (!k.impact) return;
@@ -274,6 +288,7 @@ function moveDuringImpact(k: Kart, dt: number) {
         k.accel = -48 * Math.cos(progress * 12) * Math.exp(-5 * progress);
         k.roll *= Math.exp(-10 * dt);
     }
+    countWallContact(k);
     k.s += travel;
     k.spin += travel / 0.37;
     if (k.stun < 0.00001) {
@@ -300,12 +315,16 @@ function activate(k: Kart, kind: Kind) {
         k.blocks++;
         k.notice = 'BLOCK!';
     } else if (kind === 'barrier') {
+        k.barriers++;
         // 横棒は2割減速するだけで、すぐにハンドルを切れる。
         k.v *= 0.8;
         k.charge = 0;
         k.boost = 0;
         k.notice = 'HIT!';
     } else {
+        // シールドを通り抜けて実際にスピンや衝突が起きた回数だけを残す。
+        if (kind === 'oil') k.oilSpins++;
+        else k.crashes++;
         startImpact(k, kind);
     }
 }
@@ -405,8 +424,8 @@ function moveKart(k: Kart, curvature: number, dt: number) {
     k.spin += (k.v * dt) / 0.37;
     // コースの端に当たったら減速し、道の内側へ跳ね返す。
     const limit = halfWidth - 1.7; // 車体の半幅と柵の厚みを残す。
+    countWallContact(k);
     if (Math.abs(k.x) > limit) {
-        k.wallHit = true;
         const side = Math.sign(k.x);
         k.x = side * (limit - 0.01);
         k.v *= 0.76;

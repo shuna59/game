@@ -503,7 +503,6 @@ main:has(#quick:not([hidden])) h1 {
         top: 54%;
         left: 4%;
     }
-    main:has(#quick:not([hidden])) h1,
     .label,
     footer {
         display: none;
@@ -728,6 +727,23 @@ main:has(#quick:not([hidden])) h1 {
 }
 
 /* 実績一覧は見出しと絞り込みを残し、カードだけをスクロールする。 */
+.title-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+/* 斜めに伸ばした文字の右端が、ボタンに重ならないように余白を取る。 */
+.title-row h1 { flex: none; margin-right: 0.42em; }
+@media (max-aspect-ratio: 4/5) {
+    main:has(#quick[hidden]) h1 { font-size: min(17vw, calc((90vw - 120px) / 4)); }
+}
+#trophies {
+    flex: none;
+    padding: 11px clamp(10px, 1.2vw, 17px);
+    border-radius: 30px;
+    font-size: clamp(12px, 1.2vw, 15px);
+    white-space: nowrap;
+}
 #trophies, #awards {
     color: #ffe099;
     background: #211b17e6;
@@ -795,4 +811,11 @@ main:has(#quick:not([hidden])) h1 {
     #gallery[open] { gap: 5px; padding: 9px; }
     #gallery > small { display: none; }
     #awards { padding: 5px; font-size: 12px; }
+}
+
+/* 横持ちではロゴを1行に縮めて、実績ボタンと並べる。 */
+@media (max-height: 580px) and (min-aspect-ratio: 4/5) {
+    main:has(#quick:not([hidden])) h1 { font-size: 22px; }
+    main:has(#quick:not([hidden])) h1 br { display: none; }
+    #trophies { font-size: 12px; padding: 7px 10px; }
 }

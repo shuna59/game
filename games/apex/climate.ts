@@ -1,8 +1,8 @@
 // レースごとに季節と時刻を決め、空や道路のシェーダーと木々が同じ景色を使うようにする。
 import * as T from 'three';
 
-const seasons = ['春', '夏', '秋', '冬'];
-const hours = ['朝', '昼', '夕方', '夜'];
+export const seasons = ['春', '夏', '秋', '冬'];
+export const hours = ['朝', '昼', '夕方', '夜'];
 export const climate = {
     season: { value: 1 },
     hour: { value: 2 },
