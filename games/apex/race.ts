@@ -50,6 +50,15 @@ export const fleet = Array.from({ length: 12 }, (_, id) => ({
     spinDirection: 1,
     recoil: 0,
     hitCount: 0,
+    // 実績用の回数はレースごとに reset で元に戻す。アイテムと障害物を別々に数える。
+    dash: false,
+    turbos: 0,
+    shields: 0,
+    blocks: 0,
+    hazards: 0,
+    driftBoosts: 0,
+    panelBoosts: 0,
+    wallHit: false,
     contacts: new Set<number>(),
     notice: '',
     noticeTime: 0,
@@ -103,19 +112,20 @@ function playerControls() {
     return { input: clamp(right - left + steering, -1, 1), power, drift: keys.has('Space') };
 }
 
-// GOの瞬間だけ呼ぶ。上級CPにも短いダッシュを与え、発進直後から競り合えるようにする。
+// GOの瞬間だけ呼ぶ。強いCPにも短いダッシュを与え、発進直後から競り合えるようにする。
 export function launch(dash: boolean) {
     for (const k of racers) {
         if (k === player) {
             if (!dash) continue;
+            k.dash = true;
             k.v = 12;
             k.boost = 2.1;
             k.notice = 'START DASH!';
             k.noticeTime = 1.6;
         } else {
             // 発進が速い車もいれば、少し遅れてから加速する車もいる。
-            k.v = [0, 1, 3, 6][settings.level] + k.style * 4;
-            k.boost = [0, 0, 0.42, 0.85][settings.level] * (0.7 + 1.2 * k.style);
+            k.v = [0, 1, 3, 6, 10][settings.level] + k.style * 4;
+            k.boost = [0, 0, 0.42, 0.85, 1.35][settings.level] * (0.7 + 1.2 * k.style);
         }
     }
 }
@@ -147,13 +157,13 @@ function planLane(k: Kart, time: number, bend: number) {
         // 対向車は速く近づくので、自分と相手の速度を足して出会う時刻を予測する。
         for (const gate of gates) {
             const ahead = gapTo(k.s, gate.s);
-            if (ahead < 0 || ahead > [12, 44, 70, 85][level]) continue;
+            if (ahead < 0 || ahead > [12, 44, 70, 85, 100][level]) continue;
             const seconds = ahead / Math.max(10, k.v + (gate.kind === 'traffic' ? trafficSpeed : 0));
             if (gate.kind === 'turbo' || gate.kind === 'shield') {
                 if (level >= 2 && seconds < 1.6 && Math.abs(x - gate.x) < 1.65) {
-                    // 鬼は曲がる準備がいらない直線で、特に積極的にアイテムを取りに行く。
+                    // ゲキムズ以上は曲がる準備がいらない直線で、特に積極的にアイテムを取りに行く。
                     const priority = Math.abs(bend) < 0.013 ? 6 : 2.7;
-                    score += (1 - opening) * (level === 3 ? priority : 2.2);
+                    score += (1 - opening) * (level >= 3 ? priority : 2.2);
                 }
                 continue;
             }
@@ -161,8 +171,8 @@ function planLane(k: Kart, time: number, bend: number) {
             const danger = gate.kind === 'barrier' && level >= 2 ? barrierX(gate.s, time + seconds) : gate.x;
             score -= (Math.max(0, 3.9 - Math.abs(x - danger)) * 6) / (seconds + 0.25);
         }
-        // 鬼は直線で近くの加速パネルも狙う。前の車がふさいでいれば追い越しを優先する。
-        if (level === 3 && Math.abs(bend) < 0.01 && !k.boost) {
+        // ゲキムズ以上は直線で近くの加速パネルも狙う。前の車がふさいでいれば追い越しを優先する。
+        if (level >= 3 && Math.abs(bend) < 0.01 && !k.boost) {
             for (const [s, center] of pads) {
                 const ahead = gapTo(k.s, s);
                 if (ahead > 0 && ahead < 44 && Math.abs(x - center) < 1.8) score += 2.8;
@@ -175,19 +185,19 @@ function planLane(k: Kart, time: number, bend: number) {
     }
 }
 
-// 進路は少し先まで決め、ハンドルは毎回微調整する。鬼は連続カーブで短く滑らせて加速を狙う。
+// 進路は少し先まで決め、ハンドルは毎回微調整する。ゲキムズ以上は連続カーブで短く滑らせて加速を狙う。
 function computerControls(k: Kart, time: number) {
     const level = settings.level;
     const bend = track(k.s + 15).curvature;
     if (time >= k.nextPlan) {
         planLane(k, time, bend);
-        k.nextPlan = time + [0.32, 0.21, 0.15, 0.1][level] + k.style * 0.04;
+        k.nextPlan = time + [0.32, 0.21, 0.15, 0.1, 0.07][level] + k.style * 0.04;
     }
     const input = clamp((k.lane - k.x) * 0.23 - k.yaw * 2.3 - k.lateral * 0.035, -1, 1);
 
     // 内側に余裕があるときだけドリフトする。壁に近づいたら早めに解除する。
     if (
-        level === 3 &&
+        level >= 3 &&
         time >= k.nextSlide &&
         Math.abs(bend) > 0.014 &&
         k.v > 23 &&
@@ -195,22 +205,22 @@ function computerControls(k: Kart, time: number) {
         k.x * Math.sign(bend) < 1
     ) {
         k.slideUntil = time + 0.54;
-        k.nextSlide = time + 3.6 + k.style;
+        k.nextSlide = time + (level === 4 ? 2.4 : 3.6) + k.style;
     }
     const drift = time < k.slideUntil && Math.abs(k.x) < halfWidth - 3;
-    const limit = [25, 34, 36, 37.5][level] + k.style * 0.9;
+    const limit = [25, 34, 36, 37.5, 40.5][level] + k.style * 0.9;
     const target = clamp(
-        Math.sqrt([13, 24, 34, 39][level] / (Math.abs(bend) + 0.001)),
-        [17, 24, 30, 32][level],
+        Math.sqrt([13, 24, 34, 39, 46][level] / (Math.abs(bend) + 0.001)),
+        [17, 24, 30, 32, 34][level],
         limit,
     );
     const power = clamp(
         (target - k.v) * 3 + 0.009 * k.v * k.v,
         -13,
-        [8, 12, 13.3, 13.5][level] + k.style * 0.45,
+        [8, 12, 13.3, 13.5, 16][level] + k.style * 0.45,
     );
     // 直線ではブースト直後にブレーキをかけず、加速の勢いを利用する。
-    const coasting = level === 3 && k.v > 37.5 && Math.abs(bend) < 0.017;
+    const coasting = level >= 3 && k.v > (level === 4 ? 40.5 : 37.5) && Math.abs(bend) < 0.017;
     return { input, power: k.boost || coasting ? 12 : power, drift };
 }
 
@@ -274,15 +284,20 @@ function moveDuringImpact(k: Kart, dt: number) {
 
 // アイテムは取った瞬間に発動する。シールドは8秒以内に当たった障害物を1回だけ防ぐ。
 function activate(k: Kart, kind: Kind) {
+    // シールドで防いだときも、障害物に触れたことは記録する。
+    if (kind !== 'turbo' && kind !== 'shield') k.hazards++;
     k.noticeTime = 1;
     if (kind === 'turbo') {
+        k.turbos++;
         k.boost = 2.4;
         k.notice = 'TURBO';
     } else if (kind === 'shield') {
+        k.shields++;
         k.shield = 8;
         k.notice = 'SHIELD';
     } else if (k.shield > 0) {
         k.shield = 0;
+        k.blocks++;
         k.notice = 'BLOCK!';
     } else if (kind === 'barrier') {
         // 横棒は2割減速するだけで、すぐにハンドルを切れる。
@@ -328,6 +343,7 @@ function updateBoost(k: Kart, dt: number) {
         k.charge = Math.min(1, k.charge + dt * Math.abs(k.steer) * 0.95);
     } else if (k.charge) {
         if (k.charge > BOOST_THRESHOLD) {
+            k.driftBoosts++;
             k.boost = Math.max(k.boost, 0.55 + k.charge * 1.85);
             // 成功した瞬間にもゲージの量に応じて最大で秒速5 m分だけ速度を上げる。
             k.v += 5 * k.charge;
@@ -339,6 +355,7 @@ function updateBoost(k: Kart, dt: number) {
     pads.forEach(([s, x], i) => {
         if (Math.abs(wrap(k.s) - s) < 3 && Math.abs(k.x - x) < 1.95 && k.lastPad !== i) {
             k.boost = Math.max(k.boost, 1.15);
+            k.panelBoosts++;
             k.lastPad = i;
         }
     });
@@ -349,10 +366,10 @@ function updateSpeed(k: Kart, power: number, dt: number) {
     // 速度が上がるほど空気抵抗が増え、横滑りでも少し減速する。
     k.accel = power - 0.009 * k.v * k.v + (k.boost ? 18 : 0) - Math.abs(k.lateral) * 0.23;
 
-    // 鬼だけ通常の上限を秒速36 mから37.5 mに上げる。ブースト後は徐々に上限まで戻す。
-    const oni = k !== player && settings.level === 3;
-    const limit = oni ? 37.5 : 36;
-    const boostedLimit = oni ? 50.5 : 49;
+    // 人間の上限はいつも秒速36 m。ゲキムズと鬼のCPだけ、通常時と加速中の上限を引き上げる。
+    const level = k !== player ? settings.level : 0;
+    const limit = [36, 36, 36, 37.5, 40.5][level];
+    const boostedLimit = [49, 49, 49, 50.5, 53.5][level];
     k.v = clamp(k.v + k.accel * dt, 0, k.boost ? boostedLimit : Math.max(limit, k.v - dt * 9));
 }
 
@@ -389,6 +406,7 @@ function moveKart(k: Kart, curvature: number, dt: number) {
     // コースの端に当たったら減速し、道の内側へ跳ね返す。
     const limit = halfWidth - 1.7; // 車体の半幅と柵の厚みを残す。
     if (Math.abs(k.x) > limit) {
+        k.wallHit = true;
         const side = Math.sign(k.x);
         k.x = side * (limit - 0.01);
         k.v *= 0.76;

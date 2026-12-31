@@ -5,6 +5,8 @@ import { centerSteering } from './steering';
 import { beep, enableSound, gateSound, updateSound } from './sound';
 import { crashSparks, addEffects, clearMarks, resetSparks, sparks, tyreMarks, updateSparks } from './effects';
 import { updateTraffic } from './traffic';
+import { recordFinish } from './achievements';
+import { refreshTrophies } from './trophies';
 import { setupMenu, mapRoute } from './menu';
 import { solo, settings, options, bestKey, touch, usesAutoAccel } from './settings';
 import { length, track, clamp, rebuildTrack } from './track';
@@ -119,6 +121,8 @@ function panel(open: boolean) {
     for (const s of ['main', '#shade', 'footer']) ui(s).hidden = !open;
     hud.hidden = open;
     pause.hidden = open;
+    ui('#trophies').hidden = !open;
+    ui('#awards').hidden = true;
 }
 
 // 再開なら途中から走る。新しいレースなら車とタイマーを戻し、3秒の合図を始める。
@@ -175,6 +179,9 @@ function finish() {
     ui('#setup').hidden = false;
     keys.clear();
     beep(990);
+    // 自己ベストを書き換える前に、前回の記録と比べて実績を判定する。
+    const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
+    refreshTrophies(recordFinish(player, rank, length * LAP_COUNT, best));
     const record = !best || elapsed < best;
     if (record) {
         best = elapsed;
@@ -189,7 +196,6 @@ function finish() {
         const laps = splits.map((split, i) => 'L' + (i + 1) + ' ' + fmt(split - (splits[i - 1] ?? 0)));
         info.innerText = 'TOTAL  ' + fmt(elapsed) + '\n' + laps.join('  /  ');
     } else {
-        const rank = racers.filter((r) => r.finish && r.finish < elapsed).length + 1;
         title.innerHTML = rank + '<em> / ' + racers.length + '</em>';
         info.textContent = 'FINISH　' + fmt(elapsed);
     }
@@ -222,6 +228,7 @@ const codes: Record<string, string> = {
 };
 addEventListener('keydown', (e) => {
     // 設定を選んでいる間は矢印や決定キーをブラウザの通常の操作に使う。
+    if (document.querySelector('dialog[open]')) return;
     if (e.target instanceof HTMLSelectElement) return;
     if (!hud.hidden && e.code === 'Space') e.preventDefault();
     else if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
@@ -281,6 +288,7 @@ const nextStep = setupMenu((rebuild) => {
     dirty = true;
     keys.clear();
     showMenu();
+    refreshTrophies();
 });
 
 // 加速中は BOOST を優先し、十分にためたらキーを離す合図を出す。

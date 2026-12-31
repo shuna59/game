@@ -1,5 +1,7 @@
 // レースの準備をモード、コース、対戦条件の順に進める。入口は setupMenu。
 import { solo, options, settings, touch, usesAutoAccel, toggleTouch, toggleAutoAccel, type Setting } from './settings';
+import { oniUnlocked } from './achievements';
+import { refreshTrophies } from './trophies';
 import { makePath } from './track';
 import { Vector3 } from 'three';
 
@@ -93,6 +95,8 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
     const courses = makeChoices('course', '#courses', (id) => choose('course', id));
     const levels = makeChoices('level', '#levels', (id) => choose('level', id));
 
+    refreshTrophies();
+
     // 各画面の選択欄に保存済みの値を反映する。戻るときは作り直さず、そのまま使う。
     document.querySelectorAll<HTMLSelectElement>('#quick select').forEach((select) => {
         const field = select.name as Setting;
@@ -103,6 +107,11 @@ export function setupMenu(apply: (rebuild: boolean) => void) {
 
     // 選び直したら、背景の道路や自己ベストも新しい設定に合わせる。
     function choose(field: Setting, id: number) {
+        // まだ選べない鬼を押したら、解放まであと何個かを表示する。
+        if (field === 'level' && id === 4 && !oniUnlocked()) {
+            document.querySelector<HTMLButtonElement>('#trophies')!.click();
+            return;
+        }
         if (settings[field] === id) return;
         settings[field] = id;
         try {

@@ -726,3 +726,73 @@ main:has(#quick:not([hidden])) h1 {
     .fields, #race-step .fields { margin: 6px 0; gap: 4px; }
     .fields select { min-height: 34px; }
 }
+
+/* 実績一覧は見出しと絞り込みを残し、カードだけをスクロールする。 */
+#trophies, #awards {
+    color: #ffe099;
+    background: #211b17e6;
+    border: 1px solid #fcb454a1;
+}
+#awards { border-radius: 10px; padding: 9px 12px; font-size: 14px; }
+#quick #levels button[aria-disabled='true'] { color: #c0c9d7; border-style: dashed; }
+#gallery {
+    width: min(94vw, 760px);
+    height: min(92dvh, 700px);
+    padding: clamp(12px, 3vw, 24px);
+    background: linear-gradient(150deg, #153352, #071425 65%);
+    color: white;
+    border: 1px solid #79b0da85;
+    border-radius: 18px;
+    overflow: hidden;
+}
+#gallery[open] { display: flex; flex-direction: column; gap: 10px; }
+#gallery::backdrop { background: #030e20c9; }
+#gallery > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#gallery h2 { margin: 0; font-size: 22px; }
+#gallery button, #gallery select {
+    margin: 0;
+    width: auto;
+    color: white;
+    background: #253f5d;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 13px;
+    padding: 9px;
+    border: 1px solid #87c7f54d;
+}
+#gallery button { width: 40px; }
+#gallery progress { width: 100%; accent-color: #ffbb55; height: 9px; }
+#gallery b { color: #ffce77; font-size: 14px; }
+#gallery ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(265px, 100%), 1fr));
+    gap: 9px;
+    align-content: start;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0 4px 0 0;
+}
+#gallery ul, #gallery li, #gallery li * { touch-action: pan-y; }
+#gallery li {
+    display: grid;
+    gap: 5px;
+    padding: 12px;
+    border: 1px solid #739cc24a;
+    border-radius: 12px;
+    background: #142942;
+}
+#gallery .earned { background: linear-gradient(120deg, #493420, #262430); border-color: #ecae52a8; }
+#gallery .earned strong, #gallery .earned small { color: #ffce77; }
+#gallery strong { font-size: 16px; line-height: 1.4; }
+#gallery span { font-weight: 500; color: #e4efff; font-size: 13px; }
+#gallery small { color: #a8c6df; font-size: 12px; }
+@media (max-width: 560px) {
+    header button, header a { font-size: clamp(10px, 3vw, 13px); padding: 9px 2vw; }
+    header button { margin-left: 4px; }
+    #gallery b { font-size: 12px; }
+}
+@media (max-height: 420px) {
+    #gallery[open] { gap: 5px; padding: 9px; }
+    #gallery > small { display: none; }
+    #awards { padding: 5px; font-size: 12px; }
+}

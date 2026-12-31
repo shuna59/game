@@ -12,7 +12,7 @@
         <header>
             <a href="../../">‹　ゲーム一覧</a>
             <div>
-                <button id="sound" aria-label="サウンド"></button
+                <button id="trophies" aria-haspopup="dialog"></button><button id="sound" aria-label="サウンド"></button
                 ><button id="pause" hidden aria-label="一時停止">Ⅱ</button>
             </div>
         </header>
@@ -51,6 +51,7 @@
                 <div id="summary" hidden></div>
             </div>
             <p id="info"></p>
+            <button id="awards" hidden></button>
             <div class="actions">
                 <button id="start"><span>レース開始</span><b>❯❯</b></button>
                 <button id="setup" hidden>戻る</button>
@@ -84,6 +85,13 @@
                 <div><button data-key="ArrowDown">減速</button><button data-key="Space">DRIFT</button></div>
             </div>
         </section>
+        <dialog id="gallery" aria-labelledby="gallery-title">
+            <div><h2 id="gallery-title"></h2><button aria-label="閉じる">✕</button></div>
+            <progress max="1" aria-label="実績の達成率"></progress>
+            <div><b></b><select aria-label="実績を絞り込む"></select></div>
+            <ul></ul>
+            <small>CPレース・タイムアタックの完走時に、このブラウザに記録します。</small>
+        </dialog>
         <script type="module" src="./main.ts"></script>
     </body>
 </html>
