@@ -43,7 +43,7 @@ export function deleteAchievements() {
     return true;
 }
 
-// 通算は同じ名前のまま、普通・銅・銀・金・プラチナの順に5段階進む。
+// 通算は同じ名前のまま進む。アイテム未取得の2項目だけは銅から始まる4段階。
 const careers = [
     { key: 'meters', title: '果てなき道', label: '走行距離', unit: 'km', goals: [10000, 50000, 500000, 3000000, 10000000] },
     { key: 'drifts', title: '横滑り名人', label: 'ドリフト加速', unit: '回', goals: [1, 10, 300, 900, 3000] },
@@ -55,9 +55,9 @@ const careers = [
     { key: 'turbos', title: '全開ターボ', label: 'ターボ獲得', unit: '個', goals: [1, 3, 10, 30, 100] },
     { key: 'blocks', title: '守りの盾', label: 'シールド防御', unit: '回', goals: [1, 3, 10, 30, 100] },
     { key: 'cleanRuns', title: 'すり抜け名人', label: '障害物あり・無接触完走', unit: '回', goals: [1, 5, 12, 25, 50] },
-    { key: 'skipRuns', title: '寄り道しない主義', label: 'アイテムあり・未取得完走', unit: '回', goals: [1, 5, 12, 25, 50] },
+    { key: 'skipRuns', title: '寄り道しない主義', label: 'アイテムあり・未取得完走', unit: '回', goals: [1, 5, 12, 25] },
     { key: 'cleanWins', title: '華麗なる回避', label: '普通以上・障害物あり・無接触優勝', unit: '回', goals: [1, 3, 8, 20, 50] },
-    { key: 'skipWins', title: '自力の王冠', label: '普通以上・アイテムあり・未取得優勝', unit: '回', goals: [1, 3, 8, 20, 50] },
+    { key: 'skipWins', title: '自力の王冠', label: '普通以上・アイテムあり・未取得優勝', unit: '回', goals: [1, 3, 8, 25] },
 ];
 
 // 距離はメートルで判定し、表示だけkmに直す。切り捨てて目標の直前で達成に見えないようにする。
@@ -244,8 +244,16 @@ export function achievements() {
     return list;
 }
 
+// 保存済みの5段階の記録で鬼を解放していたら、段階が減っても遊べるようにする。
+if (!stats.itemRanks && (stats.skipRuns >= 50 || stats.skipWins >= 20)) {
+    const others = achievements().filter(a => a.done && a.key !== 'skipRuns' && a.key !== 'skipWins');
+    const oldRuns = [1, 5, 12, 25, 50].filter(goal => stats.skipRuns >= goal);
+    const oldWins = [1, 3, 8, 20, 50].filter(goal => stats.skipWins >= goal);
+    if (others.length + oldRuns.length + oldWins.length >= oniGoal) stats.legacyOni = 1;
+}
+
 export function oniUnlocked(count = achievements().filter((a) => a.done).length) {
-    return count >= oniGoal;
+    return stats.legacyOni === 1 || count >= oniGoal;
 }
 
 function keepMax(key: string, value: number) {
@@ -457,6 +465,8 @@ export function recordFinish(k: Kart, rank: number, meters: number, previousBest
     else recordRace(k, rank);
 
     try {
+        // 次回からはアイテム未取得の回数を旧条件で再判定しない。
+        stats.itemRanks = 4;
         localStorage.setItem(saveKey, JSON.stringify(stats));
     } catch {
         // 保存が禁止されている場合も、ゲームを閉じるまでは達成した実績を使える。

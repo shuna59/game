@@ -15,7 +15,7 @@ export type RankCard = {
 
 const medals = ['普通', '銅', '銀', '金', '虹（プラチナ）'];
 
-// 通算は普通から虹までの5色。未解除と解除済みの両方に途中のカードを表示する。
+// 通算はどの項目も最終段階を虹にする。未解除と解除済みの両方に途中のカードを表示する。
 export function lifetimeCards(group: string, recent: Award[]): RankCard[] {
     if (!['すべて', '通算', '今回の解除', '未解除', '解除済み'].includes(group)) return [];
     const cards: RankCard[] = [];
@@ -24,8 +24,10 @@ export function lifetimeCards(group: string, recent: Award[]): RankCard[] {
         if (group === '今回の解除' && !recent.some(a => a.key === key)) continue;
         if (group === '解除済み' && !rank) continue;
         if (group === '未解除' && rank === total) continue;
-        const next = rank === total ? '虹ランク達成！　全段階クリア' : medals[rank] + 'まであと ' + left;
-        const steps = item.targets.map((target, i) => ({ color: i + 1, name: medals[i], target }));
+        // 4段階なら先頭の「普通」を飛ばし、銅の色と名前を使う。
+        const offset = medals.length - total;
+        const next = rank === total ? '虹ランク達成！　全段階クリア' : medals[offset + rank] + 'まであと ' + left;
+        const steps = item.targets.map((target, i) => ({ color: offset + i + 1, name: medals[offset + i], target }));
         cards.push({ title, rank, detail, current, fraction, next, steps });
     }
     return cards;

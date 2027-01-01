@@ -108,7 +108,7 @@ export function refreshTrophies(newAwards: typeof recent = []) {
     // ゴール画面では今回の実績だけに絞って開く。メニューに戻ると全件に戻す。
     const message = document.querySelector<HTMLButtonElement>('#awards')!;
     message.hidden = !recent.length;
-    const firstUnlock = unlocked && count - recent.length < oniGoal;
+    const firstUnlock = unlocked && !oniUnlocked(count - recent.length);
     message.textContent = firstUnlock ? '「鬼」解放！' : '★ ' + (recent[0]?.title ?? '');
     message.append('　実績 +' + recent.length + '  ›');
     message.onclick = () => open.click();

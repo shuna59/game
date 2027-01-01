@@ -45,7 +45,7 @@ test('鬼は実績100個で解放し、一度に100個を超えても選べる',
 });
 
 test('珍プレーは1レースごとに判定し、シールドで防いだ分を除く', () => {
-    assert.equal(achievements().length, 223);
+    assert.equal(achievements().length, 221);
     Object.assign(settings, { mode: 0, course: 0, opponents: 1, level: 1, obstacles: 3 });
     const bumps = { ...kart, wallHits: 4, hazards: 5, blocks: 1, shields: 1, barriers: 4 };
     for (let i = 0; i < 2; i++) recordFinish(bumps, 7, 3600, 0);
@@ -222,7 +222,7 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?masters');
     const targets = [94, 130, 141, 98, 133, 188];
     const all = awards.achievements();
-    assert.equal(all.length, 223);
+    assert.equal(all.length, 221);
     assert.equal(all.filter((a) => a.group === 'タイム').length, 24);
     assert.equal(all.filter((a) => a.group === '珍プレー').length, 22);
     assert.equal(all.filter((a) => a.group === '難関').length, 12);
@@ -242,12 +242,12 @@ test('6コースの達人はロングの目標ちょうどで解除し、0.01秒
     }
 });
 
-test('通算13枚にまとめても223個の実績と各段階の解除数を保つ', async () => {
+test('通算13枚にまとめても221個の実績と各段階の解除数を保つ', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?career');
     const cards = () => awards.careerCards();
     assert.equal(cards().length, 13);
-    assert.equal(awards.achievements().length, 223);
-    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 65);
+    assert.equal(awards.achievements().length, 221);
+    assert.equal(awards.achievements().filter((a) => a.group === '通算').length, 63);
     assert.ok(cards().every((card) => card.rank === 0));
     Object.assign(settings, { mode: 1, course: 0 });
     const drift = () => cards().find((card) => card.key === 'drifts');
@@ -446,7 +446,7 @@ test('保存済みの衝突数を新しい基準で読み直し、各段階の�
     }
 });
 
-test('無接触とアイテム未取得の完走・優勝は各50回でプラチナになる', async () => {
+test('アイテム未取得だけは25回で虹、無接触は従来どおり50回で虹', async () => {
     const awards = await vite.ssrLoadModule('/games/apex/achievements.ts?avoidanceRanks');
     Object.assign(settings, { mode: 0, level: 1, obstacles: 3, items: 3 });
     const keys = ['cleanRuns', 'skipRuns', 'cleanWins', 'skipWins'];
@@ -456,12 +456,15 @@ test('無接触とアイテム未取得の完走・優勝は各50回でプラチ
     for (let count = 1; count <= 50; count++) {
         awards.recordFinish(kart, 1, 3600, 0);
         for (const card of cards()) {
-            const goals = card.key.endsWith('Runs') ? [1, 5, 12, 25, 50] : [1, 3, 8, 20, 50];
+            const goals = {
+                cleanRuns: [1, 5, 12, 25, 50], skipRuns: [1, 5, 12, 25],
+                cleanWins: [1, 3, 8, 20, 50], skipWins: [1, 3, 8, 25],
+            }[card.key];
             assert.equal(card.rank, goals.filter(goal => goal <= count).length);
-            if (count === 49) assert.equal(card.left, '1回');
+            if (count === goals.at(-1) - 1) assert.equal(card.left, '1回');
         }
     }
-    assert.deepEqual(cards().map(card => card.rank), [5, 5, 5, 5]);
+    assert.deepEqual(cards().map(card => card.rank), [5, 4, 5, 4]);
 });
 
 test('王者はコース別のCP優勝だけを数え、5勝目に一度だけプラチナになる', async () => {
@@ -527,5 +530,42 @@ test('段階のある実績を上に集め、単独の珍プレーと難関を�
     for (const group of ['すべて', '未解除', '解除済み', '珍プレー', '難関']) {
         const order = challengeCards(group, []).map(section);
         assert.deepEqual(order, [...order].sort());
+    }
+});
+
+test('未取得の2枚だけが銅・銀・金・虹で、ほかの通算は普通から始まる', async () => {
+    const { lifetimeCards } = await load('awardCards');
+    const cards = lifetimeCards('通算', []);
+    assert.equal(cards.filter(card => card.steps.length === 4).length, 2);
+    for (const card of cards) {
+        const skipped = card.current.includes('未取得');
+        assert.deepEqual(card.steps.map(s => s.color), skipped ? [2, 3, 4, 5] : [1, 2, 3, 4, 5]);
+        assert.equal(card.steps[0].name, skipped ? '銅' : '普通');
+    }
+});
+
+test('旧条件でちょうど100個なら鬼を引き継ぎ、新条件の99個では解放しない', async () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    // 通算11枚の55段階と単独の40個、旧未取得完走5段階で合計100個。
+    const data = { skipRuns: 50 };
+    for (const a of achievements().filter(a => a.group === '通算')) {
+        if (!a.key.startsWith('skip')) data[a.key] = a.goal;
+    }
+    const singles = achievements().filter(a => a.group !== '通算' && a.goal === 1 && !/^(course|win|end)\d/.test(a.key));
+    for (const a of singles.slice(0, 40)) data[a.key] = 1;
+    const storage = { getItem: () => JSON.stringify(data), removeItem() {} };
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+    try {
+        const old = await vite.ssrLoadModule('/games/apex/achievements.ts?oldItems');
+        assert.equal(old.achievements().filter(a => a.done).length, 99);
+        assert.ok(old.oniUnlocked());
+        old.deleteAchievements();
+        assert.ok(!old.oniUnlocked());
+        data.itemRanks = 4;
+        const fresh = await vite.ssrLoadModule('/games/apex/achievements.ts?newItems');
+        assert.ok(!fresh.oniUnlocked());
+    } finally {
+        if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+        else delete globalThis.localStorage;
     }
 });
